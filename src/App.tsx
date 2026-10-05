@@ -1,15 +1,13 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Header } from './components/Header';
 import { RecorderPage } from './pages/Recorder';
-import { PreviewPage } from './pages/Preview';
 import { PermissionsPage } from './pages/Permissions';
 import { useRecorder } from './hooks/useRecorder';
-import { RecordingMode, AudioMode } from './types/recording';
+import { RecordingMode, AudioMode, ZoomRecordingStyle } from './types/recording';
 import { VideoEditor } from './pages/VideoEditor';
 import { centerRecorderWindow } from './services/windowManager';
 
 export function App() {
-  const [activeMode, setActiveMode] = useState<RecordingMode>('screen');
   const [isPermissionRequest, setIsPermissionRequest] = useState(false);
 
   // Check if viewing the video editing route
@@ -38,18 +36,20 @@ export function App() {
     countdown,
     cancelCountdown,
     error,
-    recordingResult,
     systemAudioNotice,
     activeCameraStream,
     startRecording,
     stopRecording,
-    resetRecording,
   } = useRecorder();
 
   const handleStart = useCallback(
-    (mode: RecordingMode, audio: AudioMode, initialCameraStream?: MediaStream | null) => {
-      setActiveMode(mode);
-      startRecording(mode, audio, initialCameraStream);
+    (
+      mode: RecordingMode,
+      audio: AudioMode,
+      initialCameraStream?: MediaStream | null,
+      zoomStyle: ZoomRecordingStyle = 'zoom'
+    ) => {
+      startRecording(mode, audio, initialCameraStream, zoomStyle);
     },
     [startRecording]
   );
@@ -72,12 +72,14 @@ export function App() {
         <div>
           <Header isRecording={status === 'recording'} />
 
-          {status === 'stopped' && recordingResult ? (
-            <PreviewPage
-              result={recordingResult}
-              mode={activeMode}
-              onNewRecording={resetRecording}
-            />
+          {status === 'stopped' ? (
+            <div className="p-10 flex flex-col items-center justify-center min-h-[400px] text-center space-y-4">
+              <div className="w-10 h-10 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+              <div>
+                <p className="text-sm font-semibold text-slate-800">Opening Video Editor...</p>
+                <p className="text-xs text-slate-400 mt-1">Directing to full studio editing page</p>
+              </div>
+            </div>
           ) : (
             <RecorderPage
               status={status}

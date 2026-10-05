@@ -23,19 +23,110 @@ export function isUserMediaSupported(): boolean {
 }
 
 /**
- * Acquires screen capture stream with optional system audio.
+ * Acquires screen capture stream for entire screen only.
+ * Uses chrome.desktopCapture with only ['screen'] sources so Chrome displays
+ * ONLY the "Entire Screen" option in the picker (hiding tabs and windows).
+ * Falls back to getDisplayMedia configured for monitor surface.
  */
 export async function getScreenMediaStream(captureSystemAudio: boolean): Promise<MediaStream> {
+  // 1. Enforce Entire Screen via Chrome desktopCapture API if available
+  if (
+    typeof chrome !== 'undefined' &&
+    chrome.desktopCapture &&
+    typeof chrome.desktopCapture.chooseDesktopMedia === 'function'
+  ) {
+    try {
+      const stream = await new Promise<MediaStream>((resolve, reject) => {
+        // Supplying ONLY 'screen' removes 'window' and 'tab' options completely from Chrome's picker
+        const sources = captureSystemAudio ? ['screen', 'audio'] : ['screen'];
+
+        chrome.desktopCapture.chooseDesktopMedia(sources, async (streamId, options) => {
+          if (!streamId) {
+            reject(new DOMException('Permission denied', 'NotAllowedError'));
+            return;
+          }
+
+          try {
+            // Attempt with desktop audio if requested and permitted
+            if (captureSystemAudio && options?.canRequestAudioTrack) {
+              try {
+                const s = await navigator.mediaDevices.getUserMedia({
+                  audio: {
+                    mandatory: {
+                      chromeMediaSource: 'desktop',
+                      chromeMediaSourceId: streamId,
+                    },
+                  } as any,
+                  video: {
+                    mandatory: {
+                      chromeMediaSource: 'desktop',
+                      chromeMediaSourceId: streamId,
+                      maxFrameRate: 60,
+                    },
+                  } as any,
+                });
+                resolve(s);
+                return;
+              } catch (audioErr) {
+                console.warn('Desktop audio capture not supported by system, falling back to video only:', audioErr);
+              }
+            }
+
+            // Capture video stream for the selected entire screen
+            const s = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: {
+                mandatory: {
+                  chromeMediaSource: 'desktop',
+                  chromeMediaSourceId: streamId,
+                  maxFrameRate: 60,
+                },
+              } as any,
+            });
+            resolve(s);
+          } catch (gumErr) {
+            reject(gumErr);
+          }
+        });
+      });
+
+      return stream;
+    } catch (err: any) {
+      // If user cancelled selection, rethrow immediately
+      if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+        throw err;
+      }
+      console.warn('chrome.desktopCapture failed, falling back to getDisplayMedia:', err);
+    }
+  }
+
+  // 2. Standard getDisplayMedia fallback: hint and require Entire Screen (monitor)
   if (!isScreenCaptureSupported()) {
     throw new Error('Screen capture is not supported in this browser environment.');
   }
 
-  return await navigator.mediaDevices.getDisplayMedia({
+  const displayMediaOptions: any = {
     video: {
+      displaySurface: 'monitor',
       frameRate: { ideal: 30, max: 60 },
     },
-    audio: captureSystemAudio ? true : false,
-  });
+    audio: captureSystemAudio ? { systemAudio: 'include' } : false,
+    selfBrowserSurface: 'exclude',
+    surfaceSwitching: 'exclude',
+    systemAudio: captureSystemAudio ? 'include' : 'exclude',
+  };
+
+  const stream = await (navigator.mediaDevices as any).getDisplayMedia(displayMediaOptions);
+
+  // Validate that the user chose Entire Screen
+  const [videoTrack] = stream.getVideoTracks();
+  const settings = videoTrack?.getSettings?.();
+  if (settings?.displaySurface && settings.displaySurface !== 'monitor') {
+    stopMediaStream(stream);
+    throw new Error('Only entire screen recording is supported. Please select "Entire screen" to record.');
+  }
+
+  return stream;
 }
 
 /**

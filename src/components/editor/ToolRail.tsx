@@ -1,9 +1,9 @@
-import React from 'react';
 import {
   Image as ImageIcon,
   Scissors,
   Maximize2,
   Volume2,
+  Sparkles,
   Settings,
   Download,
 } from 'lucide-react';
@@ -17,6 +17,7 @@ interface ToolRailProps {
 export const ToolRail: React.FC<ToolRailProps> = ({ activeTool, onSelectTool }) => {
   const tools: { id: EditorTool; label: string; icon: React.FC<{ className?: string }> }[] = [
     { id: 'background', label: 'Background', icon: ImageIcon },
+    { id: 'zoom', label: 'Smart Zoom', icon: Sparkles },
     { id: 'trim', label: 'Trim & Cut', icon: Scissors },
     { id: 'canvas', label: 'Canvas', icon: Maximize2 },
     { id: 'audio', label: 'Audio', icon: Volume2 },

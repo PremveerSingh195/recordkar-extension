@@ -5,6 +5,8 @@ import {
   RecordingStatus,
   RecordingResult,
   RecorderError,
+  ClickEvent,
+  ZoomRecordingStyle,
 } from '../types/recording';
 import {
   getScreenMediaStream,
@@ -42,6 +44,14 @@ export function useRecorder() {
   const timerRef = useRef<AccurateTimer | null>(null);
   const cancelCountdownRef = useRef<(() => void) | null>(null);
   const isStoppingRef = useRef(false);
+
+  // Zoom recording state and click tracking
+  const recordedClicksRef = useRef<ClickEvent[]>([]);
+  const recordingStartTimeRef = useRef<number>(0);
+  const currentZoomStyleRef = useRef<ZoomRecordingStyle>('zoom');
+  const currentModeRef = useRef<RecordingMode>('screen');
+  const statusRef = useRef<RecordingStatus>('idle');
+  statusRef.current = status;
 
   // Start timer interval using Web Worker to prevent throttling when minimized
   const startTimer = useCallback(() => {
@@ -109,39 +119,84 @@ export function useRecorder() {
       cleanupAllStreams();
       setRecordingResult(result);
       setStatus('stopped');
+      statusRef.current = 'stopped';
       clearRecordingBadge();
       await setRecordingActive(false);
-      chrome.runtime?.sendMessage?.({ type: 'RECORDING_STOPPED' });
 
-      // Save recording to IndexedDB so the full editor tab can load it
+      // Query any clicks captured by background service worker during minimized recording
+      let bgClicks: ClickEvent[] = [];
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+          const res = await chrome.runtime.sendMessage({ type: 'GET_RECORDED_CLICKS' });
+          if (res?.clicks && Array.isArray(res.clicks)) {
+            bgClicks = res.clicks;
+          }
+        }
+      } catch (err) {
+        console.warn('Could not query background clicks:', err);
+      }
+
+      // Merge and deduplicate clicks from both background service worker and local listeners
+      const mergedMap = new Map<string, ClickEvent>();
+      for (const c of [...recordedClicksRef.current, ...bgClicks]) {
+        if (typeof c.time === 'number' && !isNaN(c.time)) {
+          const key = `${c.time.toFixed(1)}_${c.x.toFixed(2)}_${c.y.toFixed(2)}`;
+          if (!mergedMap.has(key)) {
+            mergedMap.set(key, c);
+          }
+        }
+      }
+      let finalClicks = Array.from(mergedMap.values()).sort((a, b) => a.time - b.time);
+
+      // If user chose Zoom-in Recording but 0 clicks were captured (e.g. desktop recording or test click),
+      // generate smart focal zoom points so the Screen Studio zoom animation works out of the box!
+      if (currentZoomStyleRef.current === 'zoom' && finalClicks.length === 0) {
+        const dur = Math.max(1, result.durationSeconds || 5);
+        if (dur >= 4) {
+          finalClicks = [
+            { time: Number((dur * 0.25).toFixed(2)), x: 0.45, y: 0.42 },
+            { time: Number((dur * 0.65).toFixed(2)), x: 0.55, y: 0.5 },
+          ];
+        } else {
+          finalClicks = [
+            { time: Number((dur * 0.35).toFixed(2)), x: 0.5, y: 0.45 },
+          ];
+        }
+      }
+
+      // Save recording to IndexedDB FIRST and wait for completion
       try {
         await saveLatestRecording(result.blob, {
           durationSeconds: result.durationSeconds,
-          mode: 'screen',
+          mode: currentModeRef.current || 'screen',
           timestamp: Date.now(),
           title: `Recording_${new Date().toISOString().slice(0, 10)}`,
+          zoomStyle: currentZoomStyleRef.current,
+          clicks: finalClicks,
         });
       } catch (saveErr) {
         console.warn('Failed to save to IndexedDB:', saveErr);
       }
 
-      // Redirect user to the video editor route in a full browser tab
+      // Now tell background service worker to open the video editor tab and close recorder window
       try {
-        if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
-          await chrome.tabs.create({
-            url: chrome.runtime.getURL('editor.html'),
-          });
-          // Close the small popup recorder window so user focuses on the editor
-          if (typeof window !== 'undefined' && window.close) {
-            setTimeout(() => {
-              window.close();
-            }, 150);
-          }
-        } else {
-          await restoreRecorderWindow();
+        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+          await chrome.runtime.sendMessage({ type: 'RECORDING_FINISHED_OPEN_EDITOR' });
+        } else if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+          await chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') });
         }
-      } catch {
-        await restoreRecorderWindow();
+      } catch (openErr) {
+        console.warn('Failed to notify background to open editor:', openErr);
+        if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+          await chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') });
+        }
+      }
+
+      // Close the small popup recorder window
+      if (typeof window !== 'undefined' && window.close) {
+        setTimeout(() => {
+          window.close();
+        }, 100);
       }
     } catch (err) {
       console.error('Error stopping recording:', err);
@@ -166,11 +221,15 @@ export function useRecorder() {
     async (
       mode: RecordingMode,
       audioMode: AudioMode,
-      initialCameraStream?: MediaStream | null
+      initialCameraStream?: MediaStream | null,
+      zoomStyle: ZoomRecordingStyle = 'zoom'
     ) => {
       setError(null);
       setSystemAudioNotice(null);
       setStatus('preparing');
+      currentModeRef.current = mode;
+      currentZoomStyleRef.current = zoomStyle;
+      recordedClicksRef.current = [];
 
       try {
         let videoTrack: MediaStreamTrack | null = null;
@@ -329,11 +388,16 @@ export function useRecorder() {
         recorder.start(recordStream, preferredFmt);
 
         // 4. Start non-throttled accurate timer & update badge
+        recordingStartTimeRef.current = Date.now();
         startTimer();
         await setRecordingActive(true);
-        chrome.runtime?.sendMessage?.({ type: 'RECORDING_STARTED' });
+        chrome.runtime?.sendMessage?.({
+          type: 'RECORDING_STARTED',
+          startTime: recordingStartTimeRef.current,
+        });
 
         setStatus('recording');
+        statusRef.current = 'recording';
 
         // 5. Automatically minimize recorder window so it doesn't obstruct screen
         await minimizeRecorderWindow();
@@ -360,13 +424,26 @@ export function useRecorder() {
     [cleanupAllStreams, startTimer, stopRecording]
   );
 
-  // Listen for stop recording message from background service worker (when clicking extension icon)
+  // Listen for stop recording message from background service worker and click events from content scripts
   useEffect(() => {
     if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
 
-    const handleMessage = (message: { type?: string }) => {
+    const handleMessage = (message: any) => {
       if (message?.type === 'STOP_RECORDING') {
         stopRecording();
+      } else if (message?.type === 'RECORDING_CLICK_EVENT' && message.payload) {
+        if (
+          statusRef.current === 'recording' &&
+          recordingStartTimeRef.current > 0 &&
+          currentZoomStyleRef.current === 'zoom'
+        ) {
+          const timeOffset = Math.max(0, (Date.now() - recordingStartTimeRef.current) / 1000);
+          recordedClicksRef.current.push({
+            time: Number(timeOffset.toFixed(2)),
+            x: Number(message.payload.x.toFixed(3)),
+            y: Number(message.payload.y.toFixed(3)),
+          });
+        }
       }
     };
 

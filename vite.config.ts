@@ -13,11 +13,15 @@ export default defineConfig({
         main: 'index.html',
         editor: 'editor.html',
         background: 'src/background.ts',
+        content: 'src/content.ts',
       },
       output: {
         entryFileNames: (chunkInfo) => {
           if (chunkInfo.name === 'background') {
             return 'background.js';
+          }
+          if (chunkInfo.name === 'content') {
+            return 'content.js';
           }
           return 'assets/[name]-[hash].js';
         },

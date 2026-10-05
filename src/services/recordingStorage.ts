@@ -8,6 +8,8 @@ const DB_VERSION = 1;
 const STORE_NAME = 'recordings';
 const LATEST_KEY = 'latest_recording';
 
+import { ClickEvent, ZoomRecordingStyle } from '../types/recording';
+
 export interface StoredRecording {
   id: string;
   blob: Blob;
@@ -15,6 +17,8 @@ export interface StoredRecording {
   mode: string;
   timestamp: number;
   title: string;
+  zoomStyle?: ZoomRecordingStyle;
+  clicks?: ClickEvent[];
 }
 
 function openDB(): Promise<IDBDatabase> {
@@ -48,6 +52,8 @@ export async function saveLatestRecording(
     mode: string;
     timestamp: number;
     title: string;
+    zoomStyle?: ZoomRecordingStyle;
+    clicks?: ClickEvent[];
   }
 ): Promise<string> {
   const db = await openDB();
@@ -59,6 +65,8 @@ export async function saveLatestRecording(
     mode: meta.mode,
     timestamp: meta.timestamp,
     title: meta.title,
+    zoomStyle: meta.zoomStyle,
+    clicks: meta.clicks,
   };
 
   return new Promise((resolve, reject) => {

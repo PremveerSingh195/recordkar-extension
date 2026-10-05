@@ -4,6 +4,8 @@ import {
   BackgroundConfig,
   TrimConfig,
   CanvasConfig,
+  ZoomConfig,
+  ClickEvent,
   GRADIENT_PRESETS,
 } from '../types/editor';
 import { getLatestRecording, StoredRecording } from '../services/recordingStorage';
@@ -13,6 +15,7 @@ import { BackgroundPanel } from '../components/editor/BackgroundPanel';
 import { TrimPanel } from '../components/editor/TrimPanel';
 import { CanvasPanel } from '../components/editor/CanvasPanel';
 import { AudioPanel } from '../components/editor/AudioPanel';
+import { ZoomPanel } from '../components/editor/ZoomPanel';
 import { VideoCanvas } from '../components/editor/VideoCanvas';
 import { Timeline } from '../components/editor/Timeline';
 import { ExportModal } from '../components/editor/ExportModal';
@@ -55,6 +58,14 @@ export const VideoEditor: React.FC = () => {
     isMuted: false,
   });
 
+  // Smart Auto-Zoom settings
+  const [zoomConfig, setZoomConfig] = useState<ZoomConfig>({
+    enabled: true,
+    intensity: 1.6,
+    duration: 0.8,
+    clicks: [],
+  });
+
   // History for Undo / Redo
   const [history, setHistory] = useState<BackgroundConfig[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -65,15 +76,49 @@ export const VideoEditor: React.FC = () => {
   // Load recording from IndexedDB on mount
   useEffect(() => {
     let active = true;
+    let createdUrl: string | null = null;
+
     getLatestRecording().then((rec) => {
       if (active) {
         if (rec) {
           setRecording(rec);
           setTitle(rec.title || 'Untitled project');
-          const url = URL.createObjectURL(rec.blob);
-          setVideoUrl(url);
-          setDuration(rec.durationSeconds || 0);
-          setTrim({ start: 0, end: rec.durationSeconds || 0 });
+          createdUrl = URL.createObjectURL(rec.blob);
+          setVideoUrl(createdUrl);
+          const dur = (rec.durationSeconds && rec.durationSeconds > 0) ? rec.durationSeconds : 5;
+          setDuration(dur);
+          setTrim({ start: 0, end: dur });
+
+          const isZoomMode = rec.zoomStyle !== 'normal';
+          let finalClicks = rec.clicks || [];
+
+          // If Zoom mode was chosen and 0 clicks recorded, automatically generate smart zoom focal points!
+          if (isZoomMode && finalClicks.length === 0) {
+            const safeDur = Math.max(1, dur);
+            if (safeDur >= 8) {
+              finalClicks = [
+                { time: Number((safeDur * 0.22).toFixed(2)), x: 0.44, y: 0.4 },
+                { time: Number((safeDur * 0.55).toFixed(2)), x: 0.56, y: 0.48 },
+                { time: Number((safeDur * 0.82).toFixed(2)), x: 0.5, y: 0.44 },
+              ];
+            } else if (safeDur >= 4) {
+              finalClicks = [
+                { time: Number((safeDur * 0.25).toFixed(2)), x: 0.45, y: 0.42 },
+                { time: Number((safeDur * 0.65).toFixed(2)), x: 0.55, y: 0.5 },
+              ];
+            } else {
+              finalClicks = [
+                { time: Number((safeDur * 0.35).toFixed(2)), x: 0.5, y: 0.45 },
+              ];
+            }
+          }
+
+          setZoomConfig({
+            enabled: isZoomMode,
+            intensity: 1.6,
+            duration: 0.8,
+            clicks: finalClicks,
+          });
         }
         setIsLoading(false);
       }
@@ -81,8 +126,8 @@ export const VideoEditor: React.FC = () => {
 
     return () => {
       active = false;
-      if (videoUrl) {
-        URL.revokeObjectURL(videoUrl);
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
       }
     };
   }, []);
@@ -115,45 +160,76 @@ export const VideoEditor: React.FC = () => {
 
   // Video playback management
   const togglePlay = useCallback(() => {
-    if (!videoRef.current) return;
-    if (videoRef.current.paused) {
-      if (videoRef.current.currentTime >= trim.end) {
-        videoRef.current.currentTime = trim.start;
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused || video.ended) {
+      const effectiveEnd =
+        trim.end > trim.start + 0.1
+          ? trim.end
+          : duration > 0
+          ? duration
+          : video.duration > 0 && isFinite(video.duration)
+          ? video.duration
+          : 0;
+
+      if (effectiveEnd > 0 && video.currentTime >= effectiveEnd - 0.1) {
+        video.currentTime = trim.start;
       }
-      videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+
+      video
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch((err) => {
+          console.warn('Playback error:', err);
+        });
     } else {
-      videoRef.current.pause();
+      video.pause();
       setIsPlaying(false);
     }
-  }, [trim]);
+  }, [trim, duration]);
 
   const handleSeek = useCallback(
     (seconds: number) => {
-      if (!videoRef.current) return;
-      videoRef.current.currentTime = Math.max(0, Math.min(duration, seconds));
-      setCurrentTime(seconds);
+      const video = videoRef.current;
+      if (!video) return;
+      const maxSec =
+        duration > 0
+          ? duration
+          : video.duration > 0 && isFinite(video.duration)
+          ? video.duration
+          : 1000;
+      const target = Math.max(0, Math.min(maxSec, seconds));
+      video.currentTime = target;
+      setCurrentTime(target);
     },
     [duration]
   );
 
   const handleTimeUpdate = () => {
-    if (!videoRef.current) return;
-    const time = videoRef.current.currentTime;
+    const video = videoRef.current;
+    if (!video) return;
+    const time = video.currentTime;
     setCurrentTime(time);
 
-    // Loop within trim range if trimmed
-    if (time >= trim.end && isPlaying) {
-      videoRef.current.currentTime = trim.start;
+    // Loop within trim range only if user set a valid trim
+    if (trim.end > trim.start + 0.1 && time >= trim.end && !video.paused) {
+      video.currentTime = trim.start;
     }
   };
 
   const handleLoadedMetadata = () => {
-    if (!videoRef.current) return;
-    const dur = videoRef.current.duration || duration;
-    setDuration(dur);
-    if (trim.end === 0) {
-      setTrim({ start: 0, end: dur });
+    const video = videoRef.current;
+    if (!video) return;
+    let dur = video.duration;
+    if (!dur || isNaN(dur) || !isFinite(dur)) {
+      dur = recording?.durationSeconds || duration || 5;
     }
+    setDuration(dur);
+    setTrim((prev) => ({
+      start: prev.start,
+      end: prev.end > prev.start ? prev.end : dur,
+    }));
   };
 
   const handleSplit = () => {
@@ -163,6 +239,53 @@ export const VideoEditor: React.FC = () => {
       start: currentTime,
     }));
   };
+
+  // Auto-generate evenly spaced, natural focal zoom points across the video
+  const handleAutoGenerateZooms = useCallback(() => {
+    const dur = Math.max(2, duration);
+    let generated: ClickEvent[] = [];
+    if (dur >= 15) {
+      generated = [
+        { time: Number((dur * 0.15).toFixed(2)), x: 0.45, y: 0.4 },
+        { time: Number((dur * 0.38).toFixed(2)), x: 0.55, y: 0.48 },
+        { time: Number((dur * 0.65).toFixed(2)), x: 0.42, y: 0.45 },
+        { time: Number((dur * 0.88).toFixed(2)), x: 0.52, y: 0.5 },
+      ];
+    } else if (dur >= 7) {
+      generated = [
+        { time: Number((dur * 0.2).toFixed(2)), x: 0.45, y: 0.42 },
+        { time: Number((dur * 0.55).toFixed(2)), x: 0.55, y: 0.48 },
+        { time: Number((dur * 0.82).toFixed(2)), x: 0.48, y: 0.44 },
+      ];
+    } else {
+      generated = [
+        { time: Number((dur * 0.25).toFixed(2)), x: 0.45, y: 0.42 },
+        { time: Number((dur * 0.65).toFixed(2)), x: 0.55, y: 0.5 },
+      ];
+    }
+
+    setZoomConfig((prev) => ({
+      ...prev,
+      enabled: true,
+      clicks: generated,
+    }));
+  }, [duration]);
+
+  // Add zoom event at specific point on the video
+  const handleAddZoomAtPoint = useCallback((time: number, x: number, y: number) => {
+    const validTime = Math.max(0, Math.min(duration, Number(time.toFixed(2))));
+    const newPoint: ClickEvent = {
+      time: validTime,
+      x: Number(x.toFixed(3)),
+      y: Number(y.toFixed(3)),
+    };
+
+    setZoomConfig((prev) => ({
+      ...prev,
+      enabled: true,
+      clicks: [...prev.clicks, newPoint].sort((a, b) => a.time - b.time),
+    }));
+  }, [duration]);
 
   // Keyboard shortcut listener (Space = Play/Pause, S = Split)
   useEffect(() => {
@@ -292,6 +415,16 @@ export const VideoEditor: React.FC = () => {
             onChange={(u) => setCanvas((prev) => ({ ...prev, ...u }))}
           />
         )}
+        {activeTool === 'zoom' && (
+          <ZoomPanel
+            config={zoomConfig}
+            currentTime={currentTime}
+            duration={duration}
+            onChange={(u) => setZoomConfig((prev) => ({ ...prev, ...u }))}
+            onSeek={handleSeek}
+            onAutoGenerateZooms={handleAutoGenerateZooms}
+          />
+        )}
         {activeTool === 'effects' && (
           <BackgroundPanel config={background} onChange={handleBackgroundChange} />
         )}
@@ -315,11 +448,18 @@ export const VideoEditor: React.FC = () => {
           videoUrl={videoUrl}
           background={background}
           canvas={canvas}
+          zoom={zoomConfig}
+          currentTime={currentTime}
           isPlaying={isPlaying}
           onTogglePlay={togglePlay}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => setIsPlaying(false)}
           videoRef={videoRef}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
+          isZoomToolActive={activeTool === 'zoom'}
+          onAddZoomAtPoint={handleAddZoomAtPoint}
         />
       </div>
 
@@ -328,6 +468,7 @@ export const VideoEditor: React.FC = () => {
         duration={duration}
         currentTime={currentTime}
         trim={trim}
+        zoom={zoomConfig}
         isPlaying={isPlaying}
         onTogglePlay={togglePlay}
         onSeek={handleSeek}
@@ -343,6 +484,7 @@ export const VideoEditor: React.FC = () => {
         originalBlob={recording?.blob || null}
         background={background}
         trim={trim}
+        zoom={zoomConfig}
         title={title}
       />
 

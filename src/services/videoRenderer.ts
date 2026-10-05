@@ -3,19 +3,21 @@
  * applying padding, rounded corners, drop shadows, and timeline trims.
  */
 
-import { BackgroundConfig, TrimConfig } from '../types/editor';
+import { BackgroundConfig, TrimConfig, ZoomConfig } from '../types/editor';
+import { calculateZoomAtTime } from './zoomEngine';
 
 export interface RenderOptions {
   sourceUrl: string;
   background: BackgroundConfig;
   trim: TrimConfig;
+  zoom?: ZoomConfig;
   onProgress?: (progress: number) => void;
 }
 
 export async function renderVideoWithBackground(
   options: RenderOptions
 ): Promise<Blob> {
-  const { sourceUrl, background, trim, onProgress } = options;
+  const { sourceUrl, background, trim, zoom, onProgress } = options;
 
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -126,10 +128,10 @@ export async function renderVideoWithBackground(
             ctx.fillRect(0, 0, canvas.width, canvas.height);
           }
 
-          // 2. Calculate Video Dimensions with padding
-          const pad = Math.round((background.padding / 60) * 120); // Scale up for 1080p
-          const availW = canvas.width - pad * 2;
-          const availH = canvas.height - pad * 2;
+          // 2. Calculate Video Dimensions with padding (smooth view area scaling, 0 crop)
+          const scale = Math.max(0.5, 1 - (background.padding / 60) * 0.45);
+          const availW = canvas.width * scale;
+          const availH = canvas.height * scale;
 
           const videoAspect = videoWidth / videoHeight;
           const availAspect = availW / availH;
@@ -174,7 +176,7 @@ export async function renderVideoWithBackground(
           ctx.fill();
           ctx.restore();
 
-          // 4. Clip and Draw Video
+          // 4. Clip and Draw Video (with Screen Studio auto-zoom if enabled)
           ctx.save();
           ctx.beginPath();
           if (typeof ctx.roundRect === 'function') {
@@ -183,7 +185,21 @@ export async function renderVideoWithBackground(
             ctx.rect(targetX, targetY, targetW, targetH);
           }
           ctx.clip();
-          ctx.drawImage(video, targetX, targetY, targetW, targetH);
+
+          if (zoom && zoom.enabled && zoom.clicks && zoom.clicks.length > 0) {
+            const z = calculateZoomAtTime(video.currentTime, zoom.clicks, zoom);
+            if (z.scale > 1.001) {
+              const sw = videoWidth / z.scale;
+              const sh = videoHeight / z.scale;
+              const sx = Math.max(0, Math.min(videoWidth - sw, z.originX * videoWidth - sw / 2));
+              const sy = Math.max(0, Math.min(videoHeight - sh, z.originY * videoHeight - sh / 2));
+              ctx.drawImage(video, sx, sy, sw, sh, targetX, targetY, targetW, targetH);
+            } else {
+              ctx.drawImage(video, targetX, targetY, targetW, targetH);
+            }
+          } else {
+            ctx.drawImage(video, targetX, targetY, targetW, targetH);
+          }
           ctx.restore();
 
           // Update progress

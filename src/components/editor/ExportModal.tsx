@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Sparkles, X, Loader2 } from 'lucide-react';
-import { BackgroundConfig, TrimConfig } from '../../types/editor';
+import { BackgroundConfig, TrimConfig, ZoomConfig } from '../../types/editor';
 import { renderVideoWithBackground } from '../../services/videoRenderer';
 
 interface ExportModalProps {
@@ -10,6 +10,7 @@ interface ExportModalProps {
   originalBlob: Blob | null;
   background: BackgroundConfig;
   trim: TrimConfig;
+  zoom?: ZoomConfig;
   title: string;
 }
 
@@ -20,6 +21,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   originalBlob,
   background,
   trim,
+  zoom,
   title,
 }) => {
   const [isExporting, setIsExporting] = useState(false);
@@ -56,6 +58,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         sourceUrl: videoUrl,
         background,
         trim,
+        zoom,
         onProgress: (p) => setProgress(p),
       });
 

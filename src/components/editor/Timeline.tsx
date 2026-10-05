@@ -10,13 +10,15 @@ import {
   Maximize,
   Film,
   ZoomIn as SearchZoom,
+  Sparkles,
 } from 'lucide-react';
-import { TrimConfig } from '../../types/editor';
+import { TrimConfig, ZoomConfig } from '../../types/editor';
 
 interface TimelineProps {
   duration: number; // In seconds
   currentTime: number; // In seconds
   trim: TrimConfig;
+  zoom?: ZoomConfig;
   isPlaying: boolean;
   onTogglePlay: () => void;
   onSeek: (seconds: number) => void;
@@ -28,6 +30,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   duration,
   currentTime,
   trim,
+  zoom,
   isPlaying,
   onTogglePlay,
   onSeek,
@@ -260,20 +263,58 @@ export const Timeline: React.FC<TimelineProps> = ({
           </div>
         </div>
 
-        {/* Track 2: Blue Zoom / Effects Track (matching screenshot) */}
+        {/* Track 2: Smart Zoom Effects Track */}
         <div className="relative h-7 w-full rounded-lg bg-[#141824] border border-[#1f2434] flex items-center overflow-hidden">
-          <div
-            style={{
-              left: '5%',
-              width: '90%',
-            }}
-            className="absolute top-0.5 bottom-0.5 bg-gradient-to-r from-cyan-600 to-blue-600 rounded-md flex items-center px-3 gap-2 shadow-xs"
-          >
-            <SearchZoom className="w-3 h-3 text-white" />
-            <span className="text-[10px] font-bold text-white tracking-wide">
-              Zoom 1.8x • Manual
-            </span>
-          </div>
+          {zoom && zoom.enabled && zoom.clicks && zoom.clicks.length > 0 ? (
+            zoom.clicks.map((click, idx) => {
+              const hold = zoom.duration ?? 0.8;
+              const leadIn = 0.65;
+              const zoomOut = 0.65;
+              const eventStart = Math.max(0, click.time - leadIn);
+              const eventDuration = (click.time - eventStart) + hold + zoomOut;
+              const startPct = Math.max(0, Math.min(100, (eventStart / totalDuration) * 100));
+              const widthPct = Math.max(
+                3,
+                Math.min(100 - startPct, (eventDuration / totalDuration) * 100)
+              );
+              const isCurrent =
+                currentTime >= eventStart &&
+                currentTime <= click.time + hold + zoomOut;
+
+              return (
+                <div
+                  key={idx}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSeek(eventStart);
+                  }}
+                  style={{
+                    left: `${startPct}%`,
+                    width: `${widthPct}%`,
+                  }}
+                  title={`Zoom ${(zoom.intensity || 1.6).toFixed(1)}x at ${click.time.toFixed(1)}s (pre-zoom starts at ${eventStart.toFixed(1)}s)`}
+                  className={`absolute top-0.5 bottom-0.5 rounded-md flex items-center px-2 gap-1.5 shadow-xs cursor-pointer transition-all hover:brightness-110 ${
+                    isCurrent
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-500 ring-1 ring-emerald-300'
+                      : 'bg-gradient-to-r from-cyan-600 to-blue-600'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3 text-white shrink-0" />
+                  <span className="text-[10px] font-bold text-white tracking-wide truncate">
+                    Zoom {(zoom.intensity || 1.6).toFixed(1)}x
+                  </span>
+                </div>
+              );
+            })
+          ) : (
+            <div className="w-full flex items-center justify-between px-3 text-[10px] text-slate-500">
+              <span className="flex items-center gap-1.5">
+                <SearchZoom className="w-3 h-3 text-slate-600" />
+                <span>Smart Zoom Track</span>
+              </span>
+              <span>{zoom?.enabled ? 'No click points' : 'Disabled'}</span>
+            </div>
+          )}
         </div>
 
         {/* Vertical Playhead (Scrubber with rounded top handle) */}

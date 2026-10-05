@@ -1,4 +1,7 @@
-export type EditorTool = 'background' | 'trim' | 'canvas' | 'audio' | 'effects' | 'export';
+import type { ClickEvent } from './recording';
+export type { ClickEvent };
+
+export type EditorTool = 'background' | 'trim' | 'canvas' | 'audio' | 'zoom' | 'effects' | 'export';
 
 export interface BackgroundConfig {
   type: 'gradient' | 'color' | 'image';
@@ -20,12 +23,20 @@ export interface CanvasConfig {
   isMuted: boolean;
 }
 
+export interface ZoomConfig {
+  enabled: boolean;
+  intensity: number; // 1.2 to 2.5 (e.g. 1.6)
+  duration: number; // hold duration in seconds, e.g. 0.8
+  clicks: ClickEvent[];
+}
+
 export interface EditorProject {
   title: string;
   durationSeconds: number;
   background: BackgroundConfig;
   trim: TrimConfig;
   canvas: CanvasConfig;
+  zoom: ZoomConfig;
 }
 
 export interface GradientPreset {
