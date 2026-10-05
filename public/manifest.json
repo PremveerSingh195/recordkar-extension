@@ -5,7 +5,9 @@
   "description": "Production-ready, simple, and private screen and camera recorder.",
   "permissions": [
     "storage",
-    "downloads"
+    "downloads",
+    "activeTab",
+    "scripting"
   ],
   "action": {
     "default_title": "Screen & Camera Recorder",
@@ -17,7 +19,8 @@
     }
   },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "icons": {
     "16": "icons/icon16.png",

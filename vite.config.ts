@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: 'index.html',
+        editor: 'editor.html',
         background: 'src/background.ts',
       },
       output: {

@@ -15,12 +15,19 @@ import {
 } from '../services/media';
 import { setupAudioTracks, AudioMixResult } from '../services/audio';
 import { createRecorderService, RecorderService } from '../services/recorder';
-import { getStoredPreferences } from '../services/storage';
+import { getStoredPreferences, setRecordingActive } from '../services/storage';
 import { closeFloatingCamera } from '../services/floatingCamera';
+import { AccurateTimer } from '../services/timerWorker';
+import { updateRecordingBadge, clearRecordingBadge } from '../services/badge';
+import { minimizeRecorderWindow, restoreRecorderWindow } from '../services/windowManager';
+import { playCountdownBeep } from '../services/audioBeep';
+import { injectTabCountdown } from '../services/tabCountdown';
+import { saveLatestRecording } from '../services/recordingStorage';
 
 export function useRecorder() {
   const [status, setStatus] = useState<RecordingStatus>('idle');
   const [recordingTime, setRecordingTime] = useState(0);
+  const [countdown, setCountdown] = useState(3);
   const [error, setError] = useState<RecorderError | null>(null);
   const [recordingResult, setRecordingResult] = useState<RecordingResult | null>(null);
   const [systemAudioNotice, setSystemAudioNotice] = useState<string | null>(null);
@@ -32,29 +39,43 @@ export function useRecorder() {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const compositeStreamRef = useRef<MediaStream | null>(null);
   const audioResultRef = useRef<AudioMixResult | null>(null);
-  const timerIntervalRef = useRef<number | null>(null);
+  const timerRef = useRef<AccurateTimer | null>(null);
+  const cancelCountdownRef = useRef<(() => void) | null>(null);
   const isStoppingRef = useRef(false);
 
-  // Start timer interval
-  const startTimer = () => {
+  // Start timer interval using Web Worker to prevent throttling when minimized
+  const startTimer = useCallback(() => {
     setRecordingTime(0);
-    if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-    timerIntervalRef.current = window.setInterval(() => {
-      setRecordingTime((prev) => prev + 1);
-    }, 1000);
-  };
+    if (timerRef.current) {
+      timerRef.current.stop();
+    }
+    timerRef.current = new AccurateTimer((seconds) => {
+      setRecordingTime(seconds);
+      updateRecordingBadge(seconds);
+    });
+    timerRef.current.start();
+  }, []);
 
   // Clear timer interval
-  const stopTimer = () => {
-    if (timerIntervalRef.current) {
-      clearInterval(timerIntervalRef.current);
-      timerIntervalRef.current = null;
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) {
+      timerRef.current.stop();
+      timerRef.current = null;
     }
-  };
+  }, []);
+
+  // Cancel countdown before recording starts
+  const cancelCountdown = useCallback(() => {
+    if (cancelCountdownRef.current) {
+      cancelCountdownRef.current();
+      cancelCountdownRef.current = null;
+    }
+  }, []);
 
   // Central stream cleanup
   const cleanupAllStreams = useCallback(() => {
     stopTimer();
+    clearRecordingBadge();
 
     if (audioResultRef.current) {
       audioResultRef.current.cleanup();
@@ -76,7 +97,7 @@ export function useRecorder() {
       stopMediaStream(compositeStreamRef.current);
       compositeStreamRef.current = null;
     }
-  }, []);
+  }, [stopTimer]);
 
   // Stop recording function
   const stopRecording = useCallback(async () => {
@@ -88,9 +109,47 @@ export function useRecorder() {
       cleanupAllStreams();
       setRecordingResult(result);
       setStatus('stopped');
+      clearRecordingBadge();
+      await setRecordingActive(false);
+      chrome.runtime?.sendMessage?.({ type: 'RECORDING_STOPPED' });
+
+      // Save recording to IndexedDB so the full editor tab can load it
+      try {
+        await saveLatestRecording(result.blob, {
+          durationSeconds: result.durationSeconds,
+          mode: 'screen',
+          timestamp: Date.now(),
+          title: `Recording_${new Date().toISOString().slice(0, 10)}`,
+        });
+      } catch (saveErr) {
+        console.warn('Failed to save to IndexedDB:', saveErr);
+      }
+
+      // Redirect user to the video editor route in a full browser tab
+      try {
+        if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+          await chrome.tabs.create({
+            url: chrome.runtime.getURL('editor.html'),
+          });
+          // Close the small popup recorder window so user focuses on the editor
+          if (typeof window !== 'undefined' && window.close) {
+            setTimeout(() => {
+              window.close();
+            }, 150);
+          }
+        } else {
+          await restoreRecorderWindow();
+        }
+      } catch {
+        await restoreRecorderWindow();
+      }
     } catch (err) {
       console.error('Error stopping recording:', err);
       cleanupAllStreams();
+      clearRecordingBadge();
+      await setRecordingActive(false);
+      chrome.runtime?.sendMessage?.({ type: 'RECORDING_STOPPED' });
+      await restoreRecorderWindow();
       setError({
         title: 'Recording Stop Error',
         message: 'An error occurred while saving the recording.',
@@ -231,18 +290,65 @@ export function useRecorder() {
         const recordStream = new MediaStream(tracksToRecord);
         compositeStreamRef.current = recordStream;
 
-        // Initialize and start MediaRecorder with preferred format
+        // 2. Display 3, 2, 1 Countdown before recording starts
+        setStatus('countdown');
+        setCountdown(3);
+        playCountdownBeep(false);
+
+        const tabCountdown = await injectTabCountdown();
+
+        await new Promise<void>((resolve, reject) => {
+          let step = 3;
+          let timer: number | null = null;
+
+          cancelCountdownRef.current = () => {
+            if (timer !== null) clearInterval(timer);
+            tabCountdown.cancel();
+            reject(new Error('COUNTDOWN_CANCELLED'));
+          };
+
+          timer = window.setInterval(() => {
+            step--;
+            if (step > 0) {
+              setCountdown(step);
+              playCountdownBeep(false);
+            } else {
+              if (timer !== null) clearInterval(timer);
+              cancelCountdownRef.current = null;
+              playCountdownBeep(true);
+              resolve();
+            }
+          }, 1000);
+        });
+
+        // 3. Initialize and start MediaRecorder with preferred format
         const recorder = createRecorderService();
         recorderRef.current = recorder;
         const prefs = await getStoredPreferences();
         const preferredFmt = prefs.preferredFormat === 'webm' ? 'webm' : 'mp4';
         recorder.start(recordStream, preferredFmt);
 
+        // 4. Start non-throttled accurate timer & update badge
         startTimer();
+        await setRecordingActive(true);
+        chrome.runtime?.sendMessage?.({ type: 'RECORDING_STARTED' });
+
         setStatus('recording');
+
+        // 5. Automatically minimize recorder window so it doesn't obstruct screen
+        await minimizeRecorderWindow();
       } catch (err) {
         cleanupAllStreams();
         closeFloatingCamera();
+        clearRecordingBadge();
+        await setRecordingActive(false);
+        await restoreRecorderWindow();
+
+        if (err instanceof Error && err.message === 'COUNTDOWN_CANCELLED') {
+          setStatus('idle');
+          return;
+        }
+
         const parsed = parseMediaError(
           err,
           mode === 'camera' ? 'camera' : 'screen'
@@ -251,11 +357,27 @@ export function useRecorder() {
         setStatus('idle');
       }
     },
-    [cleanupAllStreams, stopRecording]
+    [cleanupAllStreams, startTimer, stopRecording]
   );
 
+  // Listen for stop recording message from background service worker (when clicking extension icon)
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
+
+    const handleMessage = (message: { type?: string }) => {
+      if (message?.type === 'STOP_RECORDING') {
+        stopRecording();
+      }
+    };
+
+    chrome.runtime.onMessage.addListener(handleMessage);
+    return () => {
+      chrome.runtime.onMessage.removeListener(handleMessage);
+    };
+  }, [stopRecording]);
+
   // Reset to initial state for a new recording
-  const resetRecording = useCallback(() => {
+  const resetRecording = useCallback(async () => {
     if (recordingResult?.url) {
       try {
         URL.revokeObjectURL(recordingResult.url);
@@ -265,6 +387,8 @@ export function useRecorder() {
     }
 
     cleanupAllStreams();
+    clearRecordingBadge();
+    await setRecordingActive(false);
     setRecordingResult(null);
     setError(null);
     setSystemAudioNotice(null);
@@ -276,6 +400,8 @@ export function useRecorder() {
   useEffect(() => {
     return () => {
       cleanupAllStreams();
+      clearRecordingBadge();
+      setRecordingActive(false);
       if (recordingResult?.url) {
         URL.revokeObjectURL(recordingResult.url);
       }
@@ -285,6 +411,8 @@ export function useRecorder() {
   return {
     status,
     recordingTime,
+    countdown,
+    cancelCountdown,
     error,
     recordingResult,
     systemAudioNotice,

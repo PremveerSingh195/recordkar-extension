@@ -2,7 +2,7 @@ export type RecordingMode = 'screen' | 'screen-camera' | 'camera';
 
 export type AudioMode = 'none' | 'microphone' | 'system-microphone' | 'system';
 
-export type RecordingStatus = 'idle' | 'preparing' | 'recording' | 'stopped' | 'error';
+export type RecordingStatus = 'idle' | 'preparing' | 'countdown' | 'recording' | 'stopped' | 'error';
 
 export type ExportFormat = 'mp4' | 'webm' | 'mkv' | 'mov' | 'avi';
 

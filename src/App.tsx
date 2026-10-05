@@ -5,20 +5,38 @@ import { PreviewPage } from './pages/Preview';
 import { PermissionsPage } from './pages/Permissions';
 import { useRecorder } from './hooks/useRecorder';
 import { RecordingMode, AudioMode } from './types/recording';
+import { VideoEditor } from './pages/VideoEditor';
+import { centerRecorderWindow } from './services/windowManager';
 
 export function App() {
   const [activeMode, setActiveMode] = useState<RecordingMode>('screen');
   const [isPermissionRequest, setIsPermissionRequest] = useState(false);
 
+  // Check if viewing the video editing route
+  const isEditorRoute =
+    typeof window !== 'undefined' &&
+    (window.location.search.includes('route=editor') ||
+      window.location.pathname.endsWith('editor.html') ||
+      window.location.hash.includes('editor'));
+
   useEffect(() => {
+    if (!isEditorRoute) {
+      centerRecorderWindow();
+    }
     if (typeof window !== 'undefined' && window.location.search.includes('request=camera')) {
       setIsPermissionRequest(true);
     }
-  }, []);
+  }, [isEditorRoute]);
+
+  if (isEditorRoute) {
+    return <VideoEditor />;
+  }
 
   const {
     status,
     recordingTime,
+    countdown,
+    cancelCountdown,
     error,
     recordingResult,
     systemAudioNotice,
@@ -64,11 +82,13 @@ export function App() {
             <RecorderPage
               status={status}
               recordingTime={recordingTime}
+              countdown={countdown}
               error={error}
               systemNotice={systemAudioNotice}
               activeCameraStream={activeCameraStream}
               onStartRecording={handleStart}
               onStopRecording={stopRecording}
+              onCancelCountdown={cancelCountdown}
             />
           )}
         </div>

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Download, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Download, RotateCcw, CheckCircle2, Sparkles } from 'lucide-react';
 import { RecordingResult, RecordingMode, RecordingPreferences } from '../types/recording';
 import { generateBaseRecordingFilename } from '../utils/filename';
 import { formatDuration } from '../utils/formatTime';
@@ -76,6 +76,22 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
           className="w-full h-full object-contain"
         />
       </div>
+
+      {/* Open Video Editor Button */}
+      <button
+        type="button"
+        onClick={() => {
+          if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+            chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') });
+          } else {
+            window.location.href = 'editor.html';
+          }
+        }}
+        className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold text-xs shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all cursor-pointer"
+      >
+        <Sparkles className="w-4 h-4 text-emerald-200" />
+        <span>Open in Studio Video Editor</span>
+      </button>
 
       {/* Action Buttons */}
       <div className="grid grid-cols-2 gap-2.5 pt-1">

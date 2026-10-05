@@ -8,26 +8,31 @@ import { RecordingControls } from '../components/RecordingControls';
 import { CameraPreview } from '../components/CameraPreview';
 import { useCamera } from '../hooks/useCamera';
 import { openFloatingCamera, isFloatingCameraActive } from '../services/floatingCamera';
+import { CountdownView } from '../components/CountdownView';
 import { AlertTriangle, AlertCircle } from 'lucide-react';
 
 interface RecorderPageProps {
   status: RecordingStatus;
   recordingTime: number;
+  countdown: number;
   error: RecorderError | null;
   systemNotice: string | null;
   activeCameraStream?: MediaStream | null;
   onStartRecording: (mode: RecordingMode, audio: AudioMode, cameraStream?: MediaStream | null) => void;
   onStopRecording: () => void;
+  onCancelCountdown: () => void;
 }
 
 export const RecorderPage: React.FC<RecorderPageProps> = ({
   status,
   recordingTime,
+  countdown,
   error,
   systemNotice,
   activeCameraStream,
   onStartRecording,
   onStopRecording,
+  onCancelCountdown,
 }) => {
   const [recordingMode, setRecordingMode] = useState<RecordingMode>('screen');
   const [audioMode, setAudioMode] = useState<AudioMode>('microphone');
@@ -140,6 +145,11 @@ export const RecorderPage: React.FC<RecorderPageProps> = ({
 
     onStartRecording(recordingMode, audioMode, streamToPass);
   };
+
+  // Dedicated Countdown view before recording starts
+  if (status === 'countdown') {
+    return <CountdownView countdown={countdown} onCancel={onCancelCountdown} />;
+  }
 
   // Dedicated Recording view when recording is active
   if (status === 'recording') {

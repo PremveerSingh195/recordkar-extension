@@ -61,3 +61,55 @@ export async function saveStoredPreferences(
     console.warn('Failed to save recording preferences:', err);
   }
 }
+
+const RECORDING_STATE_KEY = 'is_recording_active';
+
+/**
+ * Updates the global recording active state across chrome.storage.session and local.
+ */
+export async function setRecordingActive(active: boolean): Promise<void> {
+  try {
+    if (typeof chrome !== 'undefined') {
+      if (chrome.storage?.session) {
+        await chrome.storage.session.set({ [RECORDING_STATE_KEY]: active });
+      }
+      if (chrome.storage?.local) {
+        await chrome.storage.local.set({ [RECORDING_STATE_KEY]: active });
+      }
+    } else if (typeof window !== 'undefined' && window.sessionStorage) {
+      sessionStorage.setItem(RECORDING_STATE_KEY, JSON.stringify(active));
+    }
+  } catch (err) {
+    console.warn('Failed to set recording state in storage:', err);
+  }
+}
+
+/**
+ * Checks whether a recording is currently active.
+ */
+export async function isRecordingActive(): Promise<boolean> {
+  try {
+    if (typeof chrome !== 'undefined') {
+      if (chrome.storage?.session) {
+        const res = await chrome.storage.session.get(RECORDING_STATE_KEY);
+        if (res && typeof res[RECORDING_STATE_KEY] === 'boolean') {
+          return res[RECORDING_STATE_KEY];
+        }
+      }
+      if (chrome.storage?.local) {
+        const res = await chrome.storage.local.get(RECORDING_STATE_KEY);
+        if (res && typeof res[RECORDING_STATE_KEY] === 'boolean') {
+          return res[RECORDING_STATE_KEY];
+        }
+      }
+    } else if (typeof window !== 'undefined' && window.sessionStorage) {
+      const item = sessionStorage.getItem(RECORDING_STATE_KEY);
+      if (item !== null) {
+        return JSON.parse(item);
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to check recording state:', err);
+  }
+  return false;
+}
