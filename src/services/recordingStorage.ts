@@ -16,8 +16,6 @@ export interface StoredRecording {
   mode: string;
   timestamp: number;
   title: string;
-  zoomStyle?: string;
-  clicks?: Array<{ time: number; x: number; y: number }>;
 }
 
 function openDB(dbName: string = DB_NAME): Promise<IDBDatabase> {

@@ -191,12 +191,14 @@ export const Timeline: React.FC<TimelineProps> = ({
       </div>
 
       {/* Interactive Track Area */}
+      <div className="flex-1 relative px-6 py-2 flex flex-col justify-center overflow-x-auto overflow-y-hidden group select-none">
       <div
         ref={trackContainerRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="flex-1 relative px-6 py-2 flex flex-col justify-center cursor-pointer overflow-hidden group select-none"
+        style={{ minWidth: `${zoomLevel * 100}%` }}
+        className="relative h-full cursor-pointer"
       >
         {/* Seconds Ruler */}
         <div className="h-5 relative w-full border-b border-[#202534] mb-1 pointer-events-none">
@@ -267,6 +269,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           {/* Scrubber Handle Top */}
           <div className="w-3 h-4 bg-white rounded-b-md -translate-x-1 shadow-lg flex items-center justify-center" />
         </div>
+      </div>
       </div>
     </div>
   );

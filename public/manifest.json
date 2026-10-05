@@ -9,6 +9,11 @@
     "activeTab",
     "desktopCapture"
   ],
+  "host_permissions": [
+    "https://test.dodopayments.com/*",
+    "https://live.dodopayments.com/*",
+    "https://test.checkout.dodopayments.com/*"
+  ],
   "action": {
     "default_title": "RecordKar",
     "default_icon": {

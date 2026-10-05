@@ -16,12 +16,24 @@ import { AudioPanel } from '../components/editor/AudioPanel';
 import { VideoCanvas } from '../components/editor/VideoCanvas';
 import { Timeline } from '../components/editor/Timeline';
 import { ExportModal } from '../components/editor/ExportModal';
-import { Upload, Video, Loader2, X } from 'lucide-react';
+import { LicenseModal } from '../components/LicenseModal';
+import { useLicense } from '../hooks/useLicense';
+import { TRIAL_LABEL } from '../services/license';
+import { Upload, Video, Loader2, X, AlertCircle } from 'lucide-react';
 
 export const VideoEditor: React.FC = () => {
   const [recording, setRecording] = useState<StoredRecording | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLicenseModalOpen, setIsLicenseModalOpen] = useState(false);
+
+  const {
+    status: licenseStatus,
+    activate,
+    deactivate,
+    simulateExpired,
+    resetTrial,
+  } = useLicense();
 
   // Editor states
   const [activeTool, setActiveTool] = useState<EditorTool>('background');
@@ -100,21 +112,30 @@ export const VideoEditor: React.FC = () => {
     });
   };
 
-  const handleUndo = () => {
+  const handleUndo = useCallback(() => {
     if (historyIndex >= 0) {
-      const target = history[historyIndex];
-      setBackground(target);
+      setBackground((current) => {
+        // Save current state for redo
+        setHistory((h) => {
+          const newHistory = [...h];
+          newHistory[historyIndex + 1] = current;
+          return newHistory;
+        });
+        return history[historyIndex];
+      });
       setHistoryIndex((i) => i - 1);
     }
-  };
+  }, [historyIndex, history]);
 
-  const handleRedo = () => {
+  const handleRedo = useCallback(() => {
     if (historyIndex < history.length - 1) {
       const target = history[historyIndex + 1];
-      setBackground(target);
-      setHistoryIndex((i) => i + 1);
+      if (target) {
+        setBackground(target);
+        setHistoryIndex((i) => i + 1);
+      }
     }
-  };
+  }, [historyIndex, history]);
 
   // Video playback management
   const togglePlay = useCallback(() => {
@@ -190,13 +211,13 @@ export const VideoEditor: React.FC = () => {
     }));
   };
 
-  const handleSplit = () => {
+  const handleSplit = useCallback(() => {
     // Splits at current playhead: updates trim start to current playhead
     setTrim((prev) => ({
       ...prev,
       start: currentTime,
     }));
-  };
+  }, [currentTime]);
 
   // Keyboard shortcut listener (Space = Play/Pause, S = Split)
   useEffect(() => {
@@ -215,7 +236,7 @@ export const VideoEditor: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay]);
+  }, [togglePlay, handleSplit]);
 
   // Handle manual video file upload if no recording present
   const handleManualVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -280,6 +301,14 @@ export const VideoEditor: React.FC = () => {
     );
   }
 
+  const handleExportClick = () => {
+    if (licenseStatus && licenseStatus.isExpired) {
+      setIsLicenseModalOpen(true);
+      return;
+    }
+    setIsExportOpen(true);
+  };
+
   return (
     <div className="h-screen w-screen bg-[#0f1117] flex flex-col overflow-hidden text-slate-100 font-sans">
       {/* 1. Top Header */}
@@ -290,9 +319,28 @@ export const VideoEditor: React.FC = () => {
         canRedo={historyIndex < history.length - 1}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onExport={() => setIsExportOpen(true)}
+        onExport={handleExportClick}
         onHelp={() => setIsHelpOpen(true)}
+        licenseStatus={licenseStatus}
+        onOpenLicense={() => setIsLicenseModalOpen(true)}
       />
+
+      {/* Trial Expired Alert Banner */}
+      {licenseStatus?.isExpired && (
+        <div className="bg-rose-500/15 border-b border-rose-500/30 px-4 py-2 flex items-center justify-between text-xs text-rose-300">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>Your {licenseStatus?.trialLabel || TRIAL_LABEL} free trial has expired. Activate a lifetime license key to export your videos.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsLicenseModalOpen(true)}
+            className="px-3 py-1 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white rounded-md font-semibold text-xs transition cursor-pointer"
+          >
+            Activate License
+          </button>
+        </div>
+      )}
 
       {/* 2. Main Studio Area: ToolRail + Active Panel + VideoCanvas */}
       <div className="flex-1 flex overflow-hidden">
@@ -421,6 +469,17 @@ export const VideoEditor: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* License Modal */}
+      <LicenseModal
+        isOpen={isLicenseModalOpen}
+        onClose={() => setIsLicenseModalOpen(false)}
+        status={licenseStatus}
+        onActivate={activate}
+        onDeactivate={deactivate}
+        onSimulateExpired={simulateExpired}
+        onResetTrial={resetTrial}
+      />
     </div>
   );
 };

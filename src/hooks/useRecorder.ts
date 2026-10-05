@@ -23,6 +23,7 @@ import { minimizeRecorderWindow, restoreRecorderWindow } from '../services/windo
 import { playCountdownBeep } from '../services/audioBeep';
 import { injectTabCountdown } from '../services/tabCountdown';
 import { saveLatestRecording } from '../services/recordingStorage';
+import { getLicenseStatus } from '../services/license';
 
 export function useRecorder() {
   const [status, setStatus] = useState<RecordingStatus>('idle');
@@ -176,6 +177,18 @@ export function useRecorder() {
     ) => {
       setError(null);
       setSystemAudioNotice(null);
+
+      // Check license / trial status
+      const licenseStatus = await getLicenseStatus();
+      if (licenseStatus.isExpired) {
+        setStatus('idle');
+        setError({
+          title: `${licenseStatus.trialLabel} Free Trial Expired`,
+          message: `Your ${licenseStatus.trialLabel.toLowerCase()} free trial has expired. Please activate your lifetime license key to continue recording.`,
+        });
+        return;
+      }
+
       setStatus('preparing');
       currentModeRef.current = mode;
 

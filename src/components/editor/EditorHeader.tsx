@@ -6,7 +6,11 @@ import {
   Check,
   HelpCircle,
   Edit2,
+  Crown,
+  Sparkles,
+  AlertCircle,
 } from 'lucide-react';
+import { LicenseStatus } from '../../services/license';
 
 interface EditorHeaderProps {
   title: string;
@@ -17,6 +21,8 @@ interface EditorHeaderProps {
   onRedo: () => void;
   onExport: () => void;
   onHelp: () => void;
+  licenseStatus?: LicenseStatus | null;
+  onOpenLicense?: () => void;
 }
 
 export const EditorHeader: React.FC<EditorHeaderProps> = ({
@@ -28,6 +34,8 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
   onRedo,
   onExport,
   onHelp,
+  licenseStatus,
+  onOpenLicense,
 }) => {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [tempTitle, setTempTitle] = useState(title);
@@ -53,6 +61,40 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
           <span className="font-bold text-sm tracking-tight text-white">
             RecordKar
           </span>
+
+          {licenseStatus?.isLifetime && (
+            <button
+              type="button"
+              onClick={onOpenLicense}
+              title="Lifetime Pro Active"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-semibold hover:bg-emerald-500/25 transition cursor-pointer"
+            >
+              <Crown className="w-2.5 h-2.5 text-emerald-400 fill-emerald-400" />
+              <span>Pro</span>
+            </button>
+          )}
+          {licenseStatus && !licenseStatus.isLifetime && licenseStatus.isTrial && (
+            <button
+              type="button"
+              onClick={onOpenLicense}
+              title="Trial active — click to upgrade"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-medium hover:bg-indigo-500/30 transition cursor-pointer"
+            >
+              <Sparkles className="w-2.5 h-2.5 text-indigo-400" />
+              <span>{licenseStatus.formattedTimeLeft} trial</span>
+            </button>
+          )}
+          {licenseStatus && licenseStatus.isExpired && (
+            <button
+              type="button"
+              onClick={onOpenLicense}
+              title="Trial expired — click to activate"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-semibold hover:bg-rose-500/30 transition cursor-pointer animate-pulse"
+            >
+              <AlertCircle className="w-2.5 h-2.5 text-rose-400" />
+              <span>Expired</span>
+            </button>
+          )}
         </div>
 
         <div className="h-4 w-[1px] bg-[#2a2f40]" />

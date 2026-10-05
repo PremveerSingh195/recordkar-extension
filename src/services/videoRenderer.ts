@@ -231,11 +231,32 @@ export async function renderVideoWithBackground(
             ctx.fillStyle = background.value;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
           } else {
-            // Gradient background
+            // Gradient background — parse the CSS linear-gradient string from background.value
             const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-            grad.addColorStop(0, '#f97316');
-            grad.addColorStop(0.5, '#ec4899');
-            grad.addColorStop(1, '#8b5cf6');
+            const colorStopRegex = /(#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|[a-z]+)\s+([\d.]+)%/g;
+            let match: RegExpExecArray | null;
+            let stopCount = 0;
+            while ((match = colorStopRegex.exec(background.value)) !== null) {
+              grad.addColorStop(parseFloat(match[2]) / 100, match[1]);
+              stopCount++;
+            }
+            // Fallback: if no stops could be parsed, extract just colors
+            if (stopCount === 0) {
+              const colorRegex = /#[0-9a-fA-F]{3,8}/g;
+              const colors: string[] = [];
+              let cMatch: RegExpExecArray | null;
+              while ((cMatch = colorRegex.exec(background.value)) !== null) {
+                colors.push(cMatch[0]);
+              }
+              if (colors.length >= 2) {
+                colors.forEach((c, i) => grad.addColorStop(i / (colors.length - 1), c));
+              } else {
+                // Ultimate fallback
+                grad.addColorStop(0, '#f97316');
+                grad.addColorStop(0.5, '#ec4899');
+                grad.addColorStop(1, '#8b5cf6');
+              }
+            }
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
           }
