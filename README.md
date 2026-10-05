@@ -1,4 +1,4 @@
-# Screen & Camera Recorder (Chrome Extension Manifest V3)
+# RecordKar - Screen & Camera Recorder (Chrome Extension Manifest V3)
 
 A lightweight, modern, production-ready Google Chrome extension for screen, camera, and audio recording. Built with TypeScript, React, Vite, and Tailwind CSS, following Chrome Manifest V3 guidelines.
 
@@ -6,7 +6,7 @@ A lightweight, modern, production-ready Google Chrome extension for screen, came
 
 ## 1. Project Overview
 
-Screen & Camera Recorder is designed with a minimal, intuitive user interface and zero external dependencies. All video encoding, audio mixing, and canvas composition execute 100% locally in-memory on the user's computer.
+**RecordKar** is designed with a minimal, intuitive user interface and zero external dependencies. All video encoding, audio mixing, and canvas composition execute 100% locally in-memory on the user's computer.
 
 ### Key Highlights
 - **3 Recording Modes**: Screen only, Screen + Camera (picture-in-picture overlay), and Camera only.

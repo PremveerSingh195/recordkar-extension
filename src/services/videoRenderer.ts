@@ -1,39 +1,104 @@
 /**
  * Client-side video compositor that renders the video over custom gradient backgrounds,
  * applying padding, rounded corners, drop shadows, and timeline trims.
+ * Supports configurable resolution (4K, 1080p, 720p), formats (MP4, WebM), FPS (60/30),
+ * and bitrates.
  */
 
-import { BackgroundConfig, TrimConfig, ZoomConfig } from '../types/editor';
-import { calculateZoomAtTime } from './zoomEngine';
+import { BackgroundConfig, TrimConfig, CanvasConfig } from '../types/editor';
+
+export type ExportFormat = 'mp4' | 'webm' | 'webm-vp8';
+export type ExportResolution = '4k' | '1080p' | '720p' | 'original';
+export type ExportQuality = 'high' | 'standard' | 'low';
+export type ExportFps = 30 | 60;
 
 export interface RenderOptions {
   sourceUrl: string;
   background: BackgroundConfig;
   trim: TrimConfig;
-  zoom?: ZoomConfig;
+  canvasConfig?: Partial<CanvasConfig>;
+  format?: ExportFormat;
+  resolution?: ExportResolution;
+  fps?: ExportFps;
+  quality?: ExportQuality;
   onProgress?: (progress: number) => void;
+  signal?: AbortSignal;
 }
 
 export async function renderVideoWithBackground(
   options: RenderOptions
 ): Promise<Blob> {
-  const { sourceUrl, background, trim, zoom, onProgress } = options;
+  const {
+    sourceUrl,
+    background,
+    trim,
+    canvasConfig,
+    format = 'mp4',
+    resolution = '1080p',
+    fps = 60,
+    quality = 'standard',
+    onProgress,
+    signal,
+  } = options;
 
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      return reject(new DOMException('Rendering cancelled', 'AbortError'));
+    }
+
     const video = document.createElement('video');
     video.src = sourceUrl;
     video.crossOrigin = 'anonymous';
     video.muted = false;
 
+    if (canvasConfig?.playbackSpeed) {
+      video.playbackRate = canvasConfig.playbackSpeed;
+    }
+    if (canvasConfig?.isMuted) {
+      video.muted = true;
+    } else if (typeof canvasConfig?.volume === 'number') {
+      video.volume = canvasConfig.volume;
+    }
+
     video.onloadedmetadata = async () => {
       try {
-        const videoWidth = video.videoWidth || 1920;
-        const videoHeight = video.videoHeight || 1080;
+        const sourceWidth = video.videoWidth || 1920;
+        const sourceHeight = video.videoHeight || 1080;
+        const sourceAspect = sourceWidth / sourceHeight;
 
-        // Canvas dimensions (16:9 1080p standard for crisp sharing)
+        // Determine canvas aspect ratio
+        const aspectSetting = canvasConfig?.aspectRatio || '16:9';
+        let targetAspect = 16 / 9;
+        if (aspectSetting === '9:16') {
+          targetAspect = 9 / 16;
+        } else if (aspectSetting === '1:1') {
+          targetAspect = 1;
+        } else if (aspectSetting === '4:3') {
+          targetAspect = 4 / 3;
+        } else if (aspectSetting === 'fill') {
+          targetAspect = sourceAspect;
+        }
+
+        // Determine canvas dimensions based on resolution
+        let baseHeight = 1080;
+        if (resolution === '4k') {
+          baseHeight = 2160;
+        } else if (resolution === '720p') {
+          baseHeight = 720;
+        } else if (resolution === 'original') {
+          baseHeight = sourceHeight;
+        }
+
+        let canvasWidth = Math.round(baseHeight * targetAspect);
+        let canvasHeight = baseHeight;
+
+        // Ensure even dimensions for video encoders
+        if (canvasWidth % 2 !== 0) canvasWidth += 1;
+        if (canvasHeight % 2 !== 0) canvasHeight += 1;
+
         const canvas = document.createElement('canvas');
-        canvas.width = 1920;
-        canvas.height = 1080;
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
         const ctx = canvas.getContext('2d');
 
         if (!ctx) {
@@ -59,8 +124,9 @@ export async function renderVideoWithBackground(
           });
         }
 
-        // Canvas stream
-        const canvasStream = canvas.captureStream(30);
+        // Canvas stream with selected FPS
+        const targetFps = fps || 60;
+        const canvasStream = canvas.captureStream(targetFps);
 
         // Audio track handling
         let combinedStream = canvasStream;
@@ -69,7 +135,7 @@ export async function renderVideoWithBackground(
           const sourceNode = audioCtx.createMediaElementSource(video);
           const destNode = audioCtx.createMediaStreamDestination();
           sourceNode.connect(destNode);
-          sourceNode.connect(audioCtx.destination); // Playback during rendering
+          sourceNode.connect(audioCtx.destination);
           const audioTracks = destNode.stream.getAudioTracks();
           if (audioTracks.length > 0) {
             combinedStream = new MediaStream([
@@ -81,13 +147,46 @@ export async function renderVideoWithBackground(
           console.debug('Audio capture for render:', e);
         }
 
-        const mimeType = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')
-          ? 'video/mp4'
-          : 'video/webm;codecs=vp9';
+        // Determine MIME type
+        let mimeType = 'video/mp4;codecs=avc1';
+        if (format === 'webm-vp8') {
+          mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+            ? 'video/webm;codecs=vp8,opus'
+            : 'video/webm';
+        } else if (format === 'webm') {
+          mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+            ? 'video/webm;codecs=vp9,opus'
+            : 'video/webm';
+        } else {
+          // MP4
+          const mp4Candidates = [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1',
+            'video/mp4',
+          ];
+          const found = mp4Candidates.find((c) => MediaRecorder.isTypeSupported(c));
+          if (found) {
+            mimeType = found;
+          } else {
+            mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+              ? 'video/webm;codecs=vp9,opus'
+              : 'video/webm';
+          }
+        }
+
+        // Calculate bitrate based on resolution and quality
+        let baseBitrate = 9_000_000;
+        if (canvasHeight >= 2160) {
+          baseBitrate = 22_000_000;
+        } else if (canvasHeight <= 720) {
+          baseBitrate = 4_500_000;
+        }
+        const qualityMult = quality === 'high' ? 1.5 : quality === 'low' ? 0.55 : 1.0;
+        const targetBitrate = Math.round(baseBitrate * qualityMult);
 
         const recorder = new MediaRecorder(combinedStream, {
           mimeType,
-          videoBitsPerSecond: 6000000,
+          videoBitsPerSecond: targetBitrate,
         });
 
         const chunks: Blob[] = [];
@@ -106,8 +205,22 @@ export async function renderVideoWithBackground(
           reject(err);
         };
 
-        // Draw frame loop
         let isRendering = true;
+
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            isRendering = false;
+            video.pause();
+            try {
+              recorder.stop();
+            } catch {}
+            reject(new DOMException('Rendering cancelled', 'AbortError'));
+          });
+        }
+
+        // Scale factors for resolution adaptation
+        const scaleFactor = canvasHeight / 1080;
+
         const drawFrame = () => {
           if (!isRendering) return;
 
@@ -120,7 +233,6 @@ export async function renderVideoWithBackground(
           } else {
             // Gradient background
             const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-            // Default gradient fallback or parse
             grad.addColorStop(0, '#f97316');
             grad.addColorStop(0.5, '#ec4899');
             grad.addColorStop(1, '#8b5cf6');
@@ -129,11 +241,11 @@ export async function renderVideoWithBackground(
           }
 
           // 2. Calculate Video Dimensions with padding (smooth view area scaling, 0 crop)
-          const scale = Math.max(0.5, 1 - (background.padding / 60) * 0.45);
-          const availW = canvas.width * scale;
-          const availH = canvas.height * scale;
+          const padScale = Math.max(0.5, 1 - (background.padding / 60) * 0.45);
+          const availW = canvas.width * padScale;
+          const availH = canvas.height * padScale;
 
-          const videoAspect = videoWidth / videoHeight;
+          const videoAspect = sourceWidth / sourceHeight;
           const availAspect = availW / availH;
 
           let targetW = availW;
@@ -147,21 +259,21 @@ export async function renderVideoWithBackground(
 
           const targetX = Math.round((canvas.width - targetW) / 2);
           const targetY = Math.round((canvas.height - targetH) / 2);
-          const radius = Math.round((background.borderRadius / 32) * 24);
+          const radius = Math.round((background.borderRadius / 32) * 24 * scaleFactor);
 
           // 3. Draw Shadow
           ctx.save();
           if (background.shadow === 'soft') {
             ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-            ctx.shadowBlur = 40;
-            ctx.shadowOffsetY = 15;
+            ctx.shadowBlur = Math.round(40 * scaleFactor);
+            ctx.shadowOffsetY = Math.round(15 * scaleFactor);
           } else if (background.shadow === 'heavy') {
             ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-            ctx.shadowBlur = 60;
-            ctx.shadowOffsetY = 25;
+            ctx.shadowBlur = Math.round(60 * scaleFactor);
+            ctx.shadowOffsetY = Math.round(25 * scaleFactor);
           } else if (background.shadow === 'glow') {
             ctx.shadowColor = 'rgba(236, 72, 153, 0.5)';
-            ctx.shadowBlur = 50;
+            ctx.shadowBlur = Math.round(50 * scaleFactor);
             ctx.shadowOffsetY = 0;
           }
 
@@ -176,7 +288,7 @@ export async function renderVideoWithBackground(
           ctx.fill();
           ctx.restore();
 
-          // 4. Clip and Draw Video (with Screen Studio auto-zoom if enabled)
+          // 4. Clip and Draw Video
           ctx.save();
           ctx.beginPath();
           if (typeof ctx.roundRect === 'function') {
@@ -185,21 +297,7 @@ export async function renderVideoWithBackground(
             ctx.rect(targetX, targetY, targetW, targetH);
           }
           ctx.clip();
-
-          if (zoom && zoom.enabled && zoom.clicks && zoom.clicks.length > 0) {
-            const z = calculateZoomAtTime(video.currentTime, zoom.clicks, zoom);
-            if (z.scale > 1.001) {
-              const sw = videoWidth / z.scale;
-              const sh = videoHeight / z.scale;
-              const sx = Math.max(0, Math.min(videoWidth - sw, z.originX * videoWidth - sw / 2));
-              const sy = Math.max(0, Math.min(videoHeight - sh, z.originY * videoHeight - sh / 2));
-              ctx.drawImage(video, sx, sy, sw, sh, targetX, targetY, targetW, targetH);
-            } else {
-              ctx.drawImage(video, targetX, targetY, targetW, targetH);
-            }
-          } else {
-            ctx.drawImage(video, targetX, targetY, targetW, targetH);
-          }
+          ctx.drawImage(video, targetX, targetY, targetW, targetH);
           ctx.restore();
 
           // Update progress

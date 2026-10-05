@@ -3,12 +3,11 @@
  * different extension pages (e.g. from popup to editor.html tab).
  */
 
-const DB_NAME = 'OpenRecordDB';
+const DB_NAME = 'RecordKarDB';
+const LEGACY_DB_NAME = 'OpenRecordDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'recordings';
 const LATEST_KEY = 'latest_recording';
-
-import { ClickEvent, ZoomRecordingStyle } from '../types/recording';
 
 export interface StoredRecording {
   id: string;
@@ -17,18 +16,18 @@ export interface StoredRecording {
   mode: string;
   timestamp: number;
   title: string;
-  zoomStyle?: ZoomRecordingStyle;
-  clicks?: ClickEvent[];
+  zoomStyle?: string;
+  clicks?: Array<{ time: number; x: number; y: number }>;
 }
 
-function openDB(): Promise<IDBDatabase> {
+function openDB(dbName: string = DB_NAME): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB is not available in this environment.'));
       return;
     }
 
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(dbName, DB_VERSION);
 
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -52,8 +51,6 @@ export async function saveLatestRecording(
     mode: string;
     timestamp: number;
     title: string;
-    zoomStyle?: ZoomRecordingStyle;
-    clicks?: ClickEvent[];
   }
 ): Promise<string> {
   const db = await openDB();
@@ -65,8 +62,6 @@ export async function saveLatestRecording(
     mode: meta.mode,
     timestamp: meta.timestamp,
     title: meta.title,
-    zoomStyle: meta.zoomStyle,
-    clicks: meta.clicks,
   };
 
   return new Promise((resolve, reject) => {
@@ -87,17 +82,24 @@ export async function saveLatestRecording(
  * Retrieves the latest recorded video from IndexedDB.
  */
 export async function getLatestRecording(): Promise<StoredRecording | null> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.get(LATEST_KEY);
+  const fetchFrom = async (dbName: string): Promise<StoredRecording | null> => {
+    try {
+      const db = await openDB(dbName);
+      return await new Promise<StoredRecording | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.get(LATEST_KEY);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    } catch {
+      return null;
+    }
+  };
 
-    request.onsuccess = () => {
-      resolve(request.result || null);
-    };
-    request.onerror = () => reject(request.error);
-  });
+  const current = await fetchFrom(DB_NAME);
+  if (current) return current;
+  return await fetchFrom(LEGACY_DB_NAME);
 }
 
 /**

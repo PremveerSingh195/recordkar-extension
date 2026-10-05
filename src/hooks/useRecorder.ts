@@ -5,8 +5,6 @@ import {
   RecordingStatus,
   RecordingResult,
   RecorderError,
-  ClickEvent,
-  ZoomRecordingStyle,
 } from '../types/recording';
 import {
   getScreenMediaStream,
@@ -45,10 +43,6 @@ export function useRecorder() {
   const cancelCountdownRef = useRef<(() => void) | null>(null);
   const isStoppingRef = useRef(false);
 
-  // Zoom recording state and click tracking
-  const recordedClicksRef = useRef<ClickEvent[]>([]);
-  const recordingStartTimeRef = useRef<number>(0);
-  const currentZoomStyleRef = useRef<ZoomRecordingStyle>('zoom');
   const currentModeRef = useRef<RecordingMode>('screen');
   const statusRef = useRef<RecordingStatus>('idle');
   statusRef.current = status;
@@ -123,47 +117,6 @@ export function useRecorder() {
       clearRecordingBadge();
       await setRecordingActive(false);
 
-      // Query any clicks captured by background service worker during minimized recording
-      let bgClicks: ClickEvent[] = [];
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-          const res = await chrome.runtime.sendMessage({ type: 'GET_RECORDED_CLICKS' });
-          if (res?.clicks && Array.isArray(res.clicks)) {
-            bgClicks = res.clicks;
-          }
-        }
-      } catch (err) {
-        console.warn('Could not query background clicks:', err);
-      }
-
-      // Merge and deduplicate clicks from both background service worker and local listeners
-      const mergedMap = new Map<string, ClickEvent>();
-      for (const c of [...recordedClicksRef.current, ...bgClicks]) {
-        if (typeof c.time === 'number' && !isNaN(c.time)) {
-          const key = `${c.time.toFixed(1)}_${c.x.toFixed(2)}_${c.y.toFixed(2)}`;
-          if (!mergedMap.has(key)) {
-            mergedMap.set(key, c);
-          }
-        }
-      }
-      let finalClicks = Array.from(mergedMap.values()).sort((a, b) => a.time - b.time);
-
-      // If user chose Zoom-in Recording but 0 clicks were captured (e.g. desktop recording or test click),
-      // generate smart focal zoom points so the Screen Studio zoom animation works out of the box!
-      if (currentZoomStyleRef.current === 'zoom' && finalClicks.length === 0) {
-        const dur = Math.max(1, result.durationSeconds || 5);
-        if (dur >= 4) {
-          finalClicks = [
-            { time: Number((dur * 0.25).toFixed(2)), x: 0.45, y: 0.42 },
-            { time: Number((dur * 0.65).toFixed(2)), x: 0.55, y: 0.5 },
-          ];
-        } else {
-          finalClicks = [
-            { time: Number((dur * 0.35).toFixed(2)), x: 0.5, y: 0.45 },
-          ];
-        }
-      }
-
       // Save recording to IndexedDB FIRST and wait for completion
       try {
         await saveLatestRecording(result.blob, {
@@ -171,8 +124,6 @@ export function useRecorder() {
           mode: currentModeRef.current || 'screen',
           timestamp: Date.now(),
           title: `Recording_${new Date().toISOString().slice(0, 10)}`,
-          zoomStyle: currentZoomStyleRef.current,
-          clicks: finalClicks,
         });
       } catch (saveErr) {
         console.warn('Failed to save to IndexedDB:', saveErr);
@@ -221,15 +172,12 @@ export function useRecorder() {
     async (
       mode: RecordingMode,
       audioMode: AudioMode,
-      initialCameraStream?: MediaStream | null,
-      zoomStyle: ZoomRecordingStyle = 'zoom'
+      initialCameraStream?: MediaStream | null
     ) => {
       setError(null);
       setSystemAudioNotice(null);
       setStatus('preparing');
       currentModeRef.current = mode;
-      currentZoomStyleRef.current = zoomStyle;
-      recordedClicksRef.current = [];
 
       try {
         let videoTrack: MediaStreamTrack | null = null;
@@ -388,12 +336,10 @@ export function useRecorder() {
         recorder.start(recordStream, preferredFmt);
 
         // 4. Start non-throttled accurate timer & update badge
-        recordingStartTimeRef.current = Date.now();
         startTimer();
         await setRecordingActive(true);
         chrome.runtime?.sendMessage?.({
           type: 'RECORDING_STARTED',
-          startTime: recordingStartTimeRef.current,
         });
 
         setStatus('recording');
@@ -431,19 +377,6 @@ export function useRecorder() {
     const handleMessage = (message: any) => {
       if (message?.type === 'STOP_RECORDING') {
         stopRecording();
-      } else if (message?.type === 'RECORDING_CLICK_EVENT' && message.payload) {
-        if (
-          statusRef.current === 'recording' &&
-          recordingStartTimeRef.current > 0 &&
-          currentZoomStyleRef.current === 'zoom'
-        ) {
-          const timeOffset = Math.max(0, (Date.now() - recordingStartTimeRef.current) / 1000);
-          recordedClicksRef.current.push({
-            time: Number(timeOffset.toFixed(2)),
-            x: Number(message.payload.x.toFixed(3)),
-            y: Number(message.payload.y.toFixed(3)),
-          });
-        }
       }
     };
 

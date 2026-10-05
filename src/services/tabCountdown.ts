@@ -35,7 +35,7 @@ export async function injectTabCountdown(): Promise<{ cancel: () => void }> {
           .executeScript({
             target: { tabId: targetTabId },
             func: () => {
-              const el = document.getElementById('open-record-countdown-overlay');
+              const el = document.getElementById('recordkar-countdown-overlay');
               el?.remove();
             },
           })
@@ -49,11 +49,11 @@ export async function injectTabCountdown(): Promise<{ cancel: () => void }> {
  * Injected script executed in the target tab context.
  */
 function renderCountdownInTab(): void {
-  const existing = document.getElementById('open-record-countdown-overlay');
+  const existing = document.getElementById('recordkar-countdown-overlay');
   if (existing) existing.remove();
 
   const overlay = document.createElement('div');
-  overlay.id = 'open-record-countdown-overlay';
+  overlay.id = 'recordkar-countdown-overlay';
   overlay.style.cssText = `
     position: fixed !important;
     top: 0 !important;

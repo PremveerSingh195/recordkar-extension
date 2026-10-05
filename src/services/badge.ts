@@ -72,7 +72,7 @@ export function clearRecordingBadge(): void {
   try {
     if (typeof chrome !== 'undefined' && chrome.action) {
       chrome.action.setBadgeText({ text: '' });
-      chrome.action.setTitle({ title: 'Screen & Camera Recorder' });
+      chrome.action.setTitle({ title: 'RecordKar' });
     }
   } catch (err) {
     console.warn('Failed to clear extension action badge:', err);

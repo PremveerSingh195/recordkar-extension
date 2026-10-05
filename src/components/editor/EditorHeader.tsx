@@ -51,7 +51,7 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
             <Video className="w-4 h-4 text-white" />
           </div>
           <span className="font-bold text-sm tracking-tight text-white">
-            OpenRecord
+            RecordKar
           </span>
         </div>
 

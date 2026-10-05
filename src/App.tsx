@@ -3,7 +3,7 @@ import { Header } from './components/Header';
 import { RecorderPage } from './pages/Recorder';
 import { PermissionsPage } from './pages/Permissions';
 import { useRecorder } from './hooks/useRecorder';
-import { RecordingMode, AudioMode, ZoomRecordingStyle } from './types/recording';
+import { RecordingMode, AudioMode } from './types/recording';
 import { VideoEditor } from './pages/VideoEditor';
 import { centerRecorderWindow } from './services/windowManager';
 
@@ -46,10 +46,9 @@ export function App() {
     (
       mode: RecordingMode,
       audio: AudioMode,
-      initialCameraStream?: MediaStream | null,
-      zoomStyle: ZoomRecordingStyle = 'zoom'
+      initialCameraStream?: MediaStream | null
     ) => {
-      startRecording(mode, audio, initialCameraStream, zoomStyle);
+      startRecording(mode, audio, initialCameraStream);
     },
     [startRecording]
   );
@@ -95,10 +94,9 @@ export function App() {
           )}
         </div>
 
-        {/* Footer info */}
         <footer className="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-          <span>v1.0.0</span>
-          <span>Screen & Camera Recorder</span>
+          <span>v1.0.2</span>
+          <span>RecordKar</span>
         </footer>
       </main>
     </div>

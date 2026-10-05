@@ -5,8 +5,6 @@ const STORAGE_KEY = 'screen_recorder_preferences';
 const DEFAULT_PREFERENCES: RecordingPreferences = {
   recordingMode: 'screen',
   audioMode: 'microphone',
-  zoomStyle: 'zoom',
-  dontAskZoomAgain: false,
   preferredFormat: 'mp4',
   defaultFolder: '',
   alwaysPromptFolder: true,

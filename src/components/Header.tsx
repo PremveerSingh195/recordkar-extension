@@ -22,7 +22,7 @@ export const Header: React.FC<HeaderProps> = ({ isRecording }) => {
         </div>
         <div>
           <h1 className="text-sm font-semibold text-slate-800 leading-tight">
-            Screen Recorder
+            RecordKar
           </h1>
           <p className="text-[11px] text-slate-500 font-medium">
             {isRecording ? (

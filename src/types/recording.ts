@@ -6,14 +6,6 @@ export type RecordingStatus = 'idle' | 'preparing' | 'countdown' | 'recording' |
 
 export type ExportFormat = 'mp4' | 'webm' | 'mkv' | 'mov' | 'avi';
 
-export type ZoomRecordingStyle = 'normal' | 'zoom';
-
-export interface ClickEvent {
-  time: number; // in seconds relative to recording start
-  x: number;    // normalized 0..1 relative to screen width
-  y: number;    // normalized 0..1 relative to screen height
-}
-
 export interface SaveOptions {
   filename: string;
   format: ExportFormat;
@@ -25,8 +17,6 @@ export interface SaveOptions {
 export interface RecordingPreferences {
   recordingMode: RecordingMode;
   audioMode: AudioMode;
-  zoomStyle?: ZoomRecordingStyle;
-  dontAskZoomAgain?: boolean;
   preferredFormat?: ExportFormat;
   defaultFolder?: string;
   alwaysPromptFolder?: boolean;

@@ -1,17 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Screen & Camera Recorder",
+  "name": "RecordKar - Screen & Camera Recorder",
   "version": "1.0.2",
-  "description": "Production-ready, simple, and private screen and camera recorder.",
+  "description": "RecordKar - Production-ready, simple, and private screen and camera recorder.",
   "permissions": [
     "storage",
     "downloads",
     "activeTab",
-    "scripting",
     "desktopCapture"
   ],
   "action": {
-    "default_title": "Screen & Camera Recorder",
+    "default_title": "RecordKar",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -23,17 +22,6 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
-      "run_at": "document_start",
-      "all_frames": true
-    }
-  ],
-  "host_permissions": [
-    "<all_urls>"
-  ],
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

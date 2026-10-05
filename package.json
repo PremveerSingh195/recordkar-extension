@@ -1,8 +1,8 @@
 {
-  "name": "chrome-screen-recorder",
-  "version": "1.0.1",
+  "name": "recordkar",
+  "version": "1.0.2",
   "private": true,
-  "description": "Production-ready Chrome Extension for Screen and Camera Recording",
+  "description": "RecordKar - Screen and Camera Recorder",
   "type": "module",
   "scripts": {
     "dev": "vite",

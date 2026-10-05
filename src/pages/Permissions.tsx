@@ -66,7 +66,7 @@ export const PermissionsPage: React.FC<PermissionsPageProps> = ({ onContinue }) 
                   Permission Granted Successfully!
                 </h2>
                 <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                  Chrome has permanently enabled camera and microphone access for Screen Recorder.
+                  Chrome has permanently enabled camera and microphone access for RecordKar.
                 </p>
               </div>
 
