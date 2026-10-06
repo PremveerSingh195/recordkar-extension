@@ -8,6 +8,7 @@ import { LicenseGate } from './components/LicenseGate';
 import { LicenseModal } from './components/LicenseModal';
 import { RecordingMode, AudioMode } from './types/recording';
 import { VideoEditor } from './pages/VideoEditor';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { centerRecorderWindow } from './services/windowManager';
 import { Loader2 } from 'lucide-react';
 
@@ -41,7 +42,11 @@ export function App() {
   }, [isEditorRoute]);
 
   if (isEditorRoute) {
-    return <VideoEditor />;
+    return (
+      <ErrorBoundary>
+        <VideoEditor />
+      </ErrorBoundary>
+    );
   }
 
   const {

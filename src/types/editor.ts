@@ -1,4 +1,14 @@
-export type EditorTool = 'background' | 'trim' | 'canvas' | 'audio' | 'effects' | 'export';
+export type EditorTool =
+  | 'background'
+  | 'canvas'
+  | 'trim'
+  | 'transform'
+  | 'filters'
+  | 'text'
+  | 'stickers'
+  | 'audio'
+  | 'effects'
+  | 'export';
 
 export interface BackgroundConfig {
   type: 'gradient' | 'color' | 'image';
@@ -15,9 +25,116 @@ export interface TrimConfig {
 
 export interface CanvasConfig {
   aspectRatio: '16:9' | '9:16' | '1:1' | '4:3' | 'fill';
-  playbackSpeed: number; // 0.5, 1, 1.25, 1.5, 2
+  playbackSpeed: number; // 0.25 to 4
   volume: number; // 0 to 1
   isMuted: boolean;
+}
+
+export interface TransformConfig {
+  rotation: 0 | 90 | 180 | 270;
+  flipHorizontal: boolean;
+  flipVertical: boolean;
+  scale: number; // 1.0 to 2.0 (100% to 200%)
+  panX: number; // -50 to 50 (%)
+  panY: number; // -50 to 50 (%)
+  crop: {
+    top: number; // 0 to 40 (%)
+    bottom: number; // 0 to 40 (%)
+    left: number; // 0 to 40 (%)
+    right: number; // 0 to 40 (%)
+  };
+}
+
+export interface FilterConfig {
+  brightness: number; // 50 to 150 (%)
+  contrast: number; // 50 to 150 (%)
+  saturate: number; // 0 to 200 (%)
+  blur: number; // 0 to 20 (px)
+  hueRotate: number; // 0 to 360 (deg)
+  sepia: number; // 0 to 100 (%)
+  grayscale: number; // 0 to 100 (%)
+  invert: number; // 0 to 100 (%)
+}
+
+export interface FilterPreset {
+  id: string;
+  name: string;
+  filters: Partial<FilterConfig>;
+}
+
+export interface TextOverlay {
+  id: string;
+  text: string;
+  fontSize: number; // 12 to 72
+  fontFamily: string;
+  fontWeight: 'normal' | 'bold' | 'black';
+  fontStyle: 'normal' | 'italic';
+  color: string;
+  backgroundColor: string;
+  paddingX: number;
+  paddingY: number;
+  borderRadius: number;
+  shadow: boolean;
+  x: number; // 0 to 100 (%)
+  y: number; // 0 to 100 (%)
+  align: 'left' | 'center' | 'right';
+  startTime: number;
+  endTime: number;
+}
+
+export interface RedactionBox {
+  id: string;
+  type: 'blur' | 'blackout';
+  x: number; // 0 to 100 (%)
+  y: number; // 0 to 100 (%)
+  width: number; // 5 to 100 (%)
+  height: number; // 5 to 100 (%)
+  blurAmount: number; // px e.g. 15
+  startTime: number;
+  endTime: number;
+}
+
+export interface StickerOverlay {
+  id: string;
+  content: string; // Emoji
+  size: number; // px, 24 to 120
+  x: number; // 0 to 100 (%)
+  y: number; // 0 to 100 (%)
+  rotation: number; // deg
+  startTime: number;
+  endTime: number;
+}
+
+export interface WatermarkConfig {
+  enabled: boolean;
+  imageUrl: string;
+  opacity: number; // 0 to 1
+  size: number; // 5 to 40 (%)
+  position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center';
+  margin: number; // px
+}
+
+export interface BgmTrack {
+  id: string;
+  name: string;
+  url: string;
+  volume: number; // 0 to 1
+  loop: boolean;
+}
+
+export interface AudioEffectConfig {
+  volumeBoost: number; // 0 to 2 (1 = 100%, 2 = 200%)
+  isMuted: boolean;
+  fadeInSeconds: number; // 0 to 5
+  fadeOutSeconds: number; // 0 to 5
+  bgm?: BgmTrack | null;
+  audioDucking: boolean;
+}
+
+export interface TransitionConfig {
+  fadeInBlack: number; // 0 to 3 seconds
+  fadeOutBlack: number; // 0 to 3 seconds
+  vignette: number; // 0 to 100 (%)
 }
 
 export interface EditorProject {
@@ -26,6 +143,14 @@ export interface EditorProject {
   background: BackgroundConfig;
   trim: TrimConfig;
   canvas: CanvasConfig;
+  transform: TransformConfig;
+  filters: FilterConfig;
+  textOverlays: TextOverlay[];
+  redactions: RedactionBox[];
+  stickers: StickerOverlay[];
+  watermark: WatermarkConfig;
+  audioEffects: AudioEffectConfig;
+  transitions: TransitionConfig;
 }
 
 export interface GradientPreset {
@@ -96,3 +221,151 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     gradient: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%)',
   },
 ];
+
+export const FILTER_PRESETS: FilterPreset[] = [
+  {
+    id: 'normal',
+    name: 'Original',
+    filters: {
+      brightness: 100,
+      contrast: 100,
+      saturate: 100,
+      blur: 0,
+      hueRotate: 0,
+      sepia: 0,
+      grayscale: 0,
+      invert: 0,
+    },
+  },
+  {
+    id: 'cinematic',
+    name: 'Cinematic Teal',
+    filters: {
+      brightness: 98,
+      contrast: 125,
+      saturate: 115,
+      hueRotate: 350,
+      sepia: 10,
+    },
+  },
+  {
+    id: 'vivid',
+    name: 'Vivid Pop',
+    filters: {
+      brightness: 106,
+      contrast: 122,
+      saturate: 145,
+    },
+  },
+  {
+    id: 'vintage',
+    name: 'Vintage 70s',
+    filters: {
+      sepia: 45,
+      contrast: 95,
+      brightness: 105,
+      saturate: 85,
+    },
+  },
+  {
+    id: 'noir',
+    name: 'Crisp Noir B&W',
+    filters: {
+      grayscale: 100,
+      contrast: 155,
+      brightness: 95,
+    },
+  },
+  {
+    id: 'warm',
+    name: 'Golden Glow',
+    filters: {
+      sepia: 25,
+      brightness: 108,
+      saturate: 125,
+      hueRotate: 12,
+    },
+  },
+  {
+    id: 'cool',
+    name: 'Cool Twilight',
+    filters: {
+      hueRotate: 190,
+      contrast: 110,
+      saturate: 115,
+    },
+  },
+  {
+    id: 'cyberpunk',
+    name: 'Cyber Neon',
+    filters: {
+      hueRotate: 280,
+      contrast: 135,
+      saturate: 165,
+    },
+  },
+  {
+    id: 'soft',
+    name: 'Pastel Soft',
+    filters: {
+      brightness: 112,
+      contrast: 88,
+      saturate: 92,
+      blur: 0.5,
+    },
+  },
+  {
+    id: 'dramatic',
+    name: 'Dramatic Moody',
+    filters: {
+      brightness: 85,
+      contrast: 145,
+      saturate: 120,
+    },
+  },
+];
+
+export const DEFAULT_TRANSFORM: TransformConfig = {
+  rotation: 0,
+  flipHorizontal: false,
+  flipVertical: false,
+  scale: 1,
+  panX: 0,
+  panY: 0,
+  crop: { top: 0, bottom: 0, left: 0, right: 0 },
+};
+
+export const DEFAULT_FILTERS: FilterConfig = {
+  brightness: 100,
+  contrast: 100,
+  saturate: 100,
+  blur: 0,
+  hueRotate: 0,
+  sepia: 0,
+  grayscale: 0,
+  invert: 0,
+};
+
+export const DEFAULT_TRANSITIONS: TransitionConfig = {
+  fadeInBlack: 0,
+  fadeOutBlack: 0,
+  vignette: 0,
+};
+
+export const DEFAULT_AUDIO_EFFECTS: AudioEffectConfig = {
+  volumeBoost: 1,
+  isMuted: false,
+  fadeInSeconds: 0,
+  fadeOutSeconds: 0,
+  bgm: null,
+  audioDucking: false,
+};
+
+export const DEFAULT_WATERMARK: WatermarkConfig = {
+  enabled: false,
+  imageUrl: '',
+  opacity: 0.8,
+  size: 15,
+  position: 'bottom-right',
+  margin: 16,
+};

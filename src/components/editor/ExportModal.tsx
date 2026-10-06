@@ -7,14 +7,25 @@ import {
   Film,
   Check,
   FileVideo,
+  Camera,
+  Layers,
 } from 'lucide-react';
 import {
   BackgroundConfig,
   TrimConfig,
   CanvasConfig,
+  TransformConfig,
+  FilterConfig,
+  TextOverlay,
+  RedactionBox,
+  StickerOverlay,
+  WatermarkConfig,
+  TransitionConfig,
+  AudioEffectConfig,
 } from '../../types/editor';
 import {
   renderVideoWithBackground,
+  captureVideoSnapshot,
   ExportFormat,
   ExportResolution,
   ExportQuality,
@@ -30,6 +41,15 @@ interface ExportModalProps {
   background: BackgroundConfig;
   trim: TrimConfig;
   canvas?: CanvasConfig;
+  transform?: TransformConfig;
+  filters?: FilterConfig;
+  textOverlays?: TextOverlay[];
+  redactions?: RedactionBox[];
+  stickers?: StickerOverlay[];
+  watermark?: WatermarkConfig;
+  transitions?: TransitionConfig;
+  audioEffects?: AudioEffectConfig;
+  currentTime?: number;
   title: string;
 }
 
@@ -41,6 +61,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   background,
   trim,
   canvas,
+  transform,
+  filters,
+  textOverlays = [],
+  redactions = [],
+  stickers = [],
+  watermark,
+  transitions,
+  audioEffects,
+  currentTime = 0,
   title,
 }) => {
   const [exportType, setExportType] = useState<'studio' | 'raw'>('studio');
@@ -102,6 +131,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         background,
         trim,
         canvasConfig: canvas,
+        transform,
+        filters,
+        textOverlays,
+        redactions,
+        stickers,
+        watermark,
+        transitions,
+        audioEffects,
         format,
         resolution,
         fps,
@@ -124,7 +161,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       }
       console.error('Failed to export video:', err);
       setIsExporting(false);
-      // Fallback to original raw download
       if (originalBlob) {
         await saveVideoFile(originalBlob, filename, askWhereToSave);
         onClose();
@@ -132,9 +168,33 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
+  // Instant Snapshot Frame Capture
+  const handleCaptureSnapshot = async () => {
+    try {
+      const snapBlob = await captureVideoSnapshot({
+        sourceUrl: videoUrl,
+        background,
+        trim: { start: currentTime, end: currentTime },
+        canvasConfig: canvas,
+        transform,
+        filters,
+        textOverlays,
+        redactions,
+        stickers,
+        watermark,
+        transitions,
+        imageFormat: 'png',
+      });
+      const cleanName = (customTitle.trim() || 'recording').replace(/[\\/:*?"<>|]/g, '_');
+      await saveVideoFile(snapBlob, `${cleanName}_frame.png`, askWhereToSave);
+    } catch (e) {
+      console.error('Snapshot failed:', e);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 select-none animate-in fade-in duration-150">
-      <div className="w-full max-w-lg bg-[#141722] border border-[#262c3e] rounded-2xl p-6 shadow-2xl space-y-5 text-slate-200 max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-lg bg-[#141722] border border-[#262c3e] rounded-2xl p-6 shadow-2xl space-y-4 text-slate-200 max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-[#212738]">
           <div className="flex items-center gap-2.5">
@@ -142,7 +202,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <Download className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-white">Export Video</h3>
+              <h3 className="font-bold text-sm text-white">Export Video & Frames</h3>
               <p className="text-[11px] text-slate-400">Choose formats, quality & destination</p>
             </div>
           </div>
@@ -168,7 +228,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 Rendering Video ({resolution.toUpperCase()} • {fps}fps)...
               </div>
               <div className="text-xs text-slate-400">
-                Compositing background frame, canvas styling & audio tracks
+                Compositing transforms, color filters, overlays & multi-track audio
               </div>
             </div>
 
@@ -195,9 +255,45 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </button>
           </div>
         ) : (
-          <div className="space-y-4 overflow-y-auto pr-1 flex-1">
+          <div className="space-y-3.5 overflow-y-auto pr-1 flex-1">
+            {/* Active Studio Effects Badges */}
+            <div className="p-2.5 rounded-xl bg-[#181c28] border border-[#23293a] flex flex-wrap gap-1.5 items-center text-[10px]">
+              <span className="text-slate-400 flex items-center gap-1 font-semibold pr-1">
+                <Layers className="w-3 h-3 text-emerald-400" />
+                <span>Layers Active:</span>
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[#22293d] text-emerald-400 font-mono">
+                {background.type.toUpperCase()} BG
+              </span>
+              {textOverlays.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[#22293d] text-cyan-400 font-mono">
+                  {textOverlays.length} Text
+                </span>
+              )}
+              {redactions.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[#22293d] text-amber-400 font-mono">
+                  {redactions.length} Privacy Masks
+                </span>
+              )}
+              {stickers.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[#22293d] text-pink-400 font-mono">
+                  {stickers.length} Stickers
+                </span>
+              )}
+              {watermark?.enabled && (
+                <span className="px-2 py-0.5 rounded-full bg-[#22293d] text-indigo-400 font-mono">
+                  Logo Active
+                </span>
+              )}
+              {audioEffects?.bgm && (
+                <span className="px-2 py-0.5 rounded-full bg-[#22293d] text-teal-400 font-mono">
+                  ♫ BGM Audio
+                </span>
+              )}
+            </div>
+
             {/* File Name & Extension Input */}
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                 <FileVideo className="w-3.5 h-3.5 text-emerald-400" />
                 <span>File Name</span>
@@ -216,74 +312,71 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
             </div>
 
-            {/* Export Mode Cards: Studio Render vs Raw Recording */}
-            <div className="space-y-1.5">
+            {/* Export Mode Cards */}
+            <div className="space-y-1">
               <span className="text-xs font-semibold text-slate-300">Export Type</span>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setExportType('studio')}
-                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between ${
+                  className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
                     exportType === 'studio'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-sm'
-                      : 'bg-[#181c28] border-[#252c3e] text-slate-400 hover:text-slate-200 hover:border-[#333b52]'
+                      : 'bg-[#181c28] border-[#252c3e] text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  <div className="flex items-center justify-between w-full mb-1">
+                  <div className="flex items-center justify-between w-full mb-0.5">
                     <span className="text-xs font-bold flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                      Studio Video
+                      Studio Composite
                     </span>
                     {exportType === 'studio' && <Check className="w-3.5 h-3.5 text-emerald-400" />}
                   </div>
                   <p className="text-[10px] text-slate-400 leading-snug">
-                    Renders with background framing, canvas padding, & shadow styling.
+                    Bakes all frames, filters, overlays, redactions & audio tracks.
                   </p>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setExportType('raw')}
-                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between ${
+                  className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
                     exportType === 'raw'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-sm'
-                      : 'bg-[#181c28] border-[#252c3e] text-slate-400 hover:text-slate-200 hover:border-[#333b52]'
+                      : 'bg-[#181c28] border-[#252c3e] text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  <div className="flex items-center justify-between w-full mb-1">
+                  <div className="flex items-center justify-between w-full mb-0.5">
                     <span className="text-xs font-bold flex items-center gap-1.5">
                       <Film className="w-3.5 h-3.5 text-slate-400" />
-                      Raw Recording
+                      Raw Source
                     </span>
                     {exportType === 'raw' && <Check className="w-3.5 h-3.5 text-emerald-400" />}
                   </div>
                   <p className="text-[10px] text-slate-400 leading-snug">
-                    Direct lossless export of your original screen recording without framing.
+                    Direct lossless export of your original screen recording file.
                   </p>
                 </button>
               </div>
             </div>
 
-            {/* Video Formats (MP4, WebM VP9, WebM VP8) */}
+            {/* Video Formats, Resolution & FPS */}
             {exportType === 'studio' && (
-              <div className="space-y-3 pt-1">
+              <div className="space-y-2.5 pt-1">
                 {/* Format selection */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-300">Video Format</span>
-                    <span className="text-[10px] text-slate-500">Universal & Web codecs</span>
-                  </div>
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-300">Video Format</span>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       { id: 'mp4', label: 'MP4 (H.264)', note: 'Universal' },
-                      { id: 'webm', label: 'WebM (VP9)', note: 'Modern Web' },
+                      { id: 'webm', label: 'WebM (VP9)', note: 'Web & Discord' },
                       { id: 'webm-vp8', label: 'WebM (VP8)', note: 'Legacy' },
                     ].map((f) => (
                       <button
                         key={f.id}
                         type="button"
                         onClick={() => setFormat(f.id as ExportFormat)}
-                        className={`p-2 rounded-xl border text-center transition ${
+                        className={`p-1.5 rounded-xl border text-center transition ${
                           format === f.id
                             ? 'bg-emerald-500/20 border-emerald-500 text-white font-bold'
                             : 'bg-[#1a1e2b] border-[#262c3e] text-slate-400 hover:text-slate-200'
@@ -297,30 +390,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
 
                 {/* Resolution selection */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-300">Resolution</span>
-                    <span className="text-[10px] text-slate-500">Output pixel dimensions</span>
-                  </div>
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-300">Resolution</span>
                   <div className="grid grid-cols-4 gap-1.5">
                     {[
-                      { id: '1080p', label: '1080p FHD', sub: '1920x1080' },
-                      { id: '4k', label: '4K UHD', sub: '3840x2160' },
-                      { id: '720p', label: '720p HD', sub: '1280x720' },
-                      { id: 'original', label: 'Original', sub: 'Source' },
+                      { id: '1080p', label: '1080p FHD' },
+                      { id: '4k', label: '4K UHD' },
+                      { id: '720p', label: '720p HD' },
+                      { id: 'original', label: 'Original' },
                     ].map((r) => (
                       <button
                         key={r.id}
                         type="button"
                         onClick={() => setResolution(r.id as ExportResolution)}
-                        className={`p-2 rounded-xl border text-center transition ${
+                        className={`p-1.5 rounded-xl border text-center transition ${
                           resolution === r.id
                             ? 'bg-emerald-500/20 border-emerald-500 text-white font-bold'
                             : 'bg-[#1a1e2b] border-[#262c3e] text-slate-400 hover:text-slate-200'
                         }`}
                       >
                         <div className="text-xs">{r.label}</div>
-                        <div className="text-[9px] text-slate-500">{r.sub}</div>
                       </button>
                     ))}
                   </div>
@@ -328,13 +417,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
                 {/* Frame Rate & Quality Bitrate */}
                 <div className="grid grid-cols-2 gap-3">
-                  {/* FPS */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <span className="text-xs font-semibold text-slate-300">Frame Rate</span>
                     <div className="grid grid-cols-2 gap-1.5">
                       {[
-                        { id: 60, label: '60 FPS', sub: 'Smooth' },
-                        { id: 30, label: '30 FPS', sub: 'Standard' },
+                        { id: 60, label: '60 FPS' },
+                        { id: 30, label: '30 FPS' },
                       ].map((item) => (
                         <button
                           key={item.id}
@@ -347,20 +435,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                           }`}
                         >
                           <div className="text-xs">{item.label}</div>
-                          <div className="text-[9px] text-slate-500">{item.sub}</div>
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Bitrate / Quality */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <span className="text-xs font-semibold text-slate-300">Quality Bitrate</span>
                     <div className="grid grid-cols-3 gap-1">
                       {[
                         { id: 'high', label: 'High' },
-                        { id: 'standard', label: 'Medium' },
-                        { id: 'low', label: 'Compact' },
+                        { id: 'standard', label: 'Med' },
+                        { id: 'low', label: 'Comp' },
                       ].map((item) => (
                         <button
                           key={item.id}
@@ -381,22 +467,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
             )}
 
-            {/* Destination / Folder Picker Choice */}
-            <div className="pt-2 border-t border-[#212738]">
-              <label className="flex items-start gap-3 p-3 rounded-xl bg-[#191d2b] border border-[#272e42] cursor-pointer hover:border-[#38415c] transition">
+            {/* Folder Destination checkbox */}
+            <div className="pt-1 border-t border-[#212738]">
+              <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#191d2b] border border-[#272e42] cursor-pointer hover:border-[#38415c] transition">
                 <input
                   type="checkbox"
                   checked={askWhereToSave}
                   onChange={(e) => setAskWhereToSave(e.target.checked)}
-                  className="mt-0.5 rounded text-emerald-500 accent-emerald-500 focus:ring-emerald-500"
+                  className="mt-0.5 rounded text-emerald-500 accent-emerald-500"
                 />
                 <div className="flex-1 text-xs">
                   <div className="font-semibold text-white flex items-center gap-1.5">
                     <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Choose folder before saving (Save As...)</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                    Opens your computer&apos;s native file browser so you can select the exact folder to save your video.
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    Opens native file picker to choose destination folder.
                   </p>
                 </div>
               </label>
@@ -406,13 +492,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Footer Actions */}
         {!isExporting && (
-          <div className="pt-3 border-t border-[#212738] flex items-center justify-between gap-3">
+          <div className="pt-2 border-t border-[#212738] flex items-center justify-between gap-2.5">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-[#1d2230] hover:bg-[#272e42] text-slate-300 text-xs font-semibold transition"
+              onClick={handleCaptureSnapshot}
+              title="Capture current video frame as PNG image"
+              className="py-2.5 px-3 rounded-xl bg-[#1e2332] hover:bg-[#282f42] text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer border border-[#2b3346]"
             >
-              Cancel
+              <Camera className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Save Frame (PNG)</span>
             </button>
 
             <button
@@ -423,8 +511,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <Download className="w-4 h-4" />
               <span>
                 {exportType === 'studio'
-                  ? `Export Studio Video (.${getExtension()} • ${resolution.toUpperCase()})`
-                  : `Download Raw Video (.${getExtension()})`}
+                  ? `Export Studio Video (${resolution.toUpperCase()})`
+                  : `Download Raw Video`}
               </span>
             </button>
           </div>

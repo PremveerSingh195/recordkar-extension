@@ -36,6 +36,9 @@ function openDB(dbName: string = DB_NAME): Promise<IDBDatabase> {
 
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+    request.onblocked = () => {
+      console.warn(`IndexedDB open blocked for database ${dbName}`);
+    };
   });
 }
 

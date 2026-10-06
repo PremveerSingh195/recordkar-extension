@@ -148,7 +148,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       await setRecordingActive(false);
       // Directly open editor tab in full browser tab from service worker
-      chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') }).catch((err) => {
+      chrome.tabs.create({ url: chrome.runtime.getURL('editor.html'), active: true }).catch((err) => {
         console.warn('Failed to open editor tab from service worker:', err);
       });
 
