@@ -67,7 +67,7 @@ chrome.action.onClicked.addListener(async () => {
 
   if (active) {
     // 1. Tell recorder instance to stop, finalize video, and save to IndexedDB
-    chrome.runtime.sendMessage({ type: 'STOP_RECORDING' }).catch(() => {});
+    chrome.runtime.sendMessage({ type: 'STOP_RECORDING' }).catch(() => { });
 
     // 2. Clear badge and recording state (do NOT destroy window here before it finishes saving!)
     clearRecordingBadge();
@@ -138,7 +138,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     // Minimize recorder window so it doesn't obstruct screen
     if (recorderWindowId !== null) {
-      chrome.windows.update(recorderWindowId, { state: 'minimized' }).catch(() => {});
+      chrome.windows.update(recorderWindowId, { state: 'minimized' }).catch(() => { });
     }
 
     sendResponse?.({ status: 'ok' });
@@ -154,7 +154,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       // Close recorder window safely now that saving is complete
       if (recorderWindowId !== null) {
-        chrome.windows.remove(recorderWindowId).catch(() => {});
+        chrome.windows.remove(recorderWindowId).catch(() => { });
         recorderWindowId = null;
       }
     })();
@@ -166,7 +166,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     setRecordingActive(false);
     clearRecordingBadge();
     if (recorderWindowId !== null) {
-      chrome.windows.remove(recorderWindowId).catch(() => {});
+      chrome.windows.remove(recorderWindowId).catch(() => { });
       recorderWindowId = null;
     }
     sendResponse?.({ status: 'ok' });
