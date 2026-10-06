@@ -5,11 +5,11 @@
  * 1. 7 days (1 week) free trial starting from installation date.
  * 2. After 7 days, requires a lifetime license key to continue using.
  * 3. Integrates with Dodo Payments License Key API (activate, validate, deactivate).
- * 4. Purchase link: https://test.checkout.dodopayments.com/buy/pdt_0NovgUQ7QsNPoTOsIUc3u?quantity=1
+ * 4. Purchase link: https://checkout.dodopayments.com/buy/pdt_0Np96TjZKgtNBXkUoea0v?quantity=1
  */
 
 export const BUY_LICENSE_URL =
-  'https://test.checkout.dodopayments.com/buy/pdt_0NovgUQ7QsNPoTOsIUc3u?quantity=1';
+  'https://checkout.dodopayments.com/buy/pdt_0Np96TjZKgtNBXkUoea0v?quantity=1';
 
 /**
  * TRIAL DURATION CONFIGURATION:

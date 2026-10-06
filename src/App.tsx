@@ -135,7 +135,7 @@ export function App() {
         </div>
 
         <footer className="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-          <span>v1.0.2</span>
+          <span>v1.0.3</span>
           <div className="flex items-center gap-2">
             <button
               type="button"

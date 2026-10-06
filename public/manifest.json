@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RecordKar - Screen & Camera Recorder",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "RecordKar - Production-ready, simple, and private screen and camera recorder.",
   "permissions": [
     "storage",
@@ -12,7 +12,8 @@
   "host_permissions": [
     "https://test.dodopayments.com/*",
     "https://live.dodopayments.com/*",
-    "https://test.checkout.dodopayments.com/*"
+    "https://test.checkout.dodopayments.com/*",
+    "https://checkout.dodopayments.com/*"
   ],
   "action": {
     "default_title": "RecordKar",

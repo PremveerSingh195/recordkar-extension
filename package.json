@@ -1,13 +1,13 @@
 {
   "name": "recordkar",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "RecordKar - Screen and Camera Recorder",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "zip": "npm run build && cd dist && zip -r ../extension.zip ./*",
+    "zip": "npm run build && rm -f extension.zip && cd dist && find . -name \".DS_Store\" -delete && zip -r ../extension.zip . -x \"*.DS_Store*\" -x \"*__MACOSX*\"",
     "preview": "vite preview"
   },
   "dependencies": {
