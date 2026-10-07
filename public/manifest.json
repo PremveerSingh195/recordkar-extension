@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RecordKar - Screen & Camera Recorder",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "RecordKar - Production-ready, simple, and private screen and camera recorder.",
   "permissions": [
     "storage",

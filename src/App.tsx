@@ -41,6 +41,30 @@ export function App() {
     }
   }, [isEditorRoute]);
 
+  // Check if user recently opened checkout and reopened extension to enter key
+  useEffect(() => {
+    const checkOpenLicenseOnLaunch = async () => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const res = await chrome.storage.local.get('recordkar_open_license_on_launch');
+          if (res?.recordkar_open_license_on_launch) {
+            setIsLicenseModalOpen(true);
+            await chrome.storage.local.remove('recordkar_open_license_on_launch');
+          }
+        } else if (typeof window !== 'undefined') {
+          if (localStorage.getItem('recordkar_open_license_on_launch') === 'true') {
+            setIsLicenseModalOpen(true);
+            localStorage.removeItem('recordkar_open_license_on_launch');
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to check license on launch flag:', err);
+      }
+    };
+
+    checkOpenLicenseOnLaunch();
+  }, []);
+
   if (isEditorRoute) {
     return (
       <ErrorBoundary>
@@ -135,7 +159,7 @@ export function App() {
         </div>
 
         <footer className="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-          <span>v1.0.3</span>
+          <span>v1.0.4</span>
           <div className="flex items-center gap-2">
             <button
               type="button"

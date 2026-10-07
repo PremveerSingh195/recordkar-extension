@@ -288,7 +288,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
             <Shield className="w-3 h-3" />
             100% Secure & Private
           </span>
-          <span>RecordKar v1.0.3</span>
+          <span>RecordKar v1.0.4</span>
         </div>
       </div>
     </div>

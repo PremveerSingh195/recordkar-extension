@@ -16,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   const handleOpenInTab = () => {
     if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
       chrome.tabs.create({ url: chrome.runtime.getURL('index.html') });
+      window.close();
     } else {
       window.open(window.location.href, '_blank');
     }

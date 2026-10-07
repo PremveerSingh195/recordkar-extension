@@ -10,6 +10,7 @@ import {
   Sparkles,
   AlertCircle,
   Camera,
+  Upload,
 } from 'lucide-react';
 import { LicenseStatus } from '../../services/license';
 
@@ -23,6 +24,7 @@ interface EditorHeaderProps {
   onExport: () => void;
   onHelp: () => void;
   onSnapshot?: () => void;
+  onImportVideo?: () => void;
   licenseStatus?: LicenseStatus | null;
   onOpenLicense?: () => void;
 }
@@ -37,6 +39,7 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
   onExport,
   onHelp,
   onSnapshot,
+  onImportVideo,
   licenseStatus,
   onOpenLicense,
 }) => {
@@ -157,6 +160,18 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2.5">
+        {onImportVideo && (
+          <button
+            type="button"
+            onClick={onImportVideo}
+            title="Open and edit a video from your computer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-[#1c202d] hover:bg-[#252b3d] border border-[#2b3348] hover:border-indigo-500/50 transition cursor-pointer shadow-xs"
+          >
+            <Upload className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Open Video</span>
+          </button>
+        )}
+
         {onSnapshot && (
           <button
             type="button"

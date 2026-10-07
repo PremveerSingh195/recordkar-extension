@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   RecordingMode,
   AudioMode,
@@ -14,7 +14,8 @@ import { CameraPreview } from '../components/CameraPreview';
 import { useCamera } from '../hooks/useCamera';
 import { openFloatingCamera, isFloatingCameraActive } from '../services/floatingCamera';
 import { CountdownView } from '../components/CountdownView';
-import { AlertTriangle, AlertCircle } from 'lucide-react';
+import { AlertTriangle, AlertCircle, Upload, Loader2 } from 'lucide-react';
+import { saveLatestRecording } from '../services/recordingStorage';
 
 interface RecorderPageProps {
   status: RecordingStatus;
@@ -46,6 +47,8 @@ export const RecorderPage: React.FC<RecorderPageProps> = ({
   const [recordingMode, setRecordingMode] = useState<RecordingMode>('screen');
   const [audioMode, setAudioMode] = useState<AudioMode>('microphone');
   const [isInitializing, setIsInitializing] = useState(true);
+  const [isImporting, setIsImporting] = useState(false);
+  const deviceVideoInputRef = useRef<HTMLInputElement>(null);
 
   const {
     cameraStream,
@@ -105,6 +108,63 @@ export const RecorderPage: React.FC<RecorderPageProps> = ({
     setAudioMode(audio);
     saveStoredPreferences({ audioMode: audio });
   }, []);
+
+  const handleDeviceVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|mkv|avi|m4v|ogv)$/i.test(file.name)) {
+      alert('Please select a valid video file (.mp4, .webm, .mov, .mkv, etc.).');
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const url = URL.createObjectURL(file);
+      const tempVideo = document.createElement('video');
+      tempVideo.preload = 'metadata';
+      tempVideo.src = url;
+
+      const duration = await new Promise<number>((resolve) => {
+        tempVideo.onloadedmetadata = () => {
+          const d = tempVideo.duration;
+          resolve(d && isFinite(d) ? d : 10);
+        };
+        tempVideo.onerror = () => resolve(10);
+        setTimeout(() => resolve(10), 2500);
+      });
+      URL.revokeObjectURL(url);
+
+      const title = file.name.replace(/\.[^/.]+$/, '');
+
+      await saveLatestRecording(file, {
+        durationSeconds: Math.round(duration),
+        mode: 'uploaded',
+        timestamp: Date.now(),
+        title,
+      });
+
+      if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+        await chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') });
+      } else if (typeof window !== 'undefined') {
+        window.open('editor.html', '_blank');
+      }
+
+      if (typeof window !== 'undefined' && window.close) {
+        setTimeout(() => {
+          window.close();
+        }, 150);
+      }
+    } catch (err) {
+      console.error('Failed to import device video:', err);
+      alert('Failed to load video file. Please try again.');
+    } finally {
+      setIsImporting(false);
+      if (deviceVideoInputRef.current) {
+        deviceVideoInputRef.current.value = '';
+      }
+    }
+  };
 
   const handleStart = async () => {
     // If running in a transient popup bubble, open persistent window so Chrome doesn't close on screen share
@@ -218,7 +278,42 @@ export const RecorderPage: React.FC<RecorderPageProps> = ({
         <StartRecordingButton
           onClick={handleStart}
           isLoading={status === 'preparing'}
-          disabled={isInitializing}
+          disabled={isInitializing || isImporting}
+        />
+      </div>
+
+      {/* Or Edit Video from Device */}
+      <div className="space-y-2">
+        <div className="relative flex py-0.5 items-center">
+          <div className="flex-grow border-t border-slate-200" />
+          <span className="flex-shrink mx-2 text-[10px] uppercase font-bold text-slate-400 tracking-wider">or</span>
+          <div className="flex-grow border-t border-slate-200" />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => deviceVideoInputRef.current?.click()}
+          disabled={status === 'preparing' || isImporting}
+          className="w-full py-2.5 px-3 rounded-xl border border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/50 active:scale-[0.99] text-slate-700 hover:text-indigo-900 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+        >
+          {isImporting ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+              <span>Opening Video in Studio...</span>
+            </>
+          ) : (
+            <>
+              <Upload className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Edit Video from Device Storage</span>
+            </>
+          )}
+        </button>
+        <input
+          ref={deviceVideoInputRef}
+          type="file"
+          accept="video/*,.mp4,.webm,.mov,.mkv,.avi,.m4v"
+          onChange={handleDeviceVideoUpload}
+          className="hidden"
         />
       </div>
 

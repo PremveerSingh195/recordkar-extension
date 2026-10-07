@@ -19,7 +19,11 @@ import {
   DEFAULT_AUDIO_EFFECTS,
   DEFAULT_WATERMARK,
 } from '../types/editor';
-import { getLatestRecording, StoredRecording } from '../services/recordingStorage';
+import {
+  getLatestRecording,
+  saveLatestRecording,
+  StoredRecording,
+} from '../services/recordingStorage';
 import { EditorHeader } from '../components/editor/EditorHeader';
 import { ToolRail } from '../components/editor/ToolRail';
 import { BackgroundPanel } from '../components/editor/BackgroundPanel';
@@ -40,7 +44,7 @@ import { TRIAL_LABEL } from '../services/license';
 import { captureVideoSnapshot } from '../services/videoRenderer';
 import { saveVideoFile } from '../utils/fileSaver';
 import { createDemoVideoBlob } from '../utils/demoVideo';
-import { Upload, Video, Loader2, X, AlertCircle, Camera, Sparkles } from 'lucide-react';
+import { Upload, Loader2, X, AlertCircle, Sparkles, Camera } from 'lucide-react';
 
 export const VideoEditor: React.FC = () => {
   const [recording, setRecording] = useState<StoredRecording | null>(null);
@@ -373,21 +377,106 @@ export const VideoEditor: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [togglePlay, handleSplit, handleSnapshot, handleStepFrame]);
 
-  // Handle manual video file upload if no recording present
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+
+  // Load and configure any video file from user device storage
+  const loadVideoFile = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|mkv|avi|m4v|ogv)$/i.test(file.name)) {
+        alert('Please select a valid video file (.mp4, .webm, .mov, .mkv, etc.).');
+        return;
+      }
+
+      try {
+        setIsLoading(true);
+        if (videoUrl && videoUrl.startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(videoUrl);
+          } catch {}
+        }
+
+        const newUrl = URL.createObjectURL(file);
+        setVideoUrl(newUrl);
+
+        const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+        setTitle(cleanTitle);
+
+        // Probe duration accurately
+        const tempVideo = document.createElement('video');
+        tempVideo.preload = 'metadata';
+        tempVideo.src = newUrl;
+
+        const dur = await new Promise<number>((resolve) => {
+          tempVideo.onloadedmetadata = () => {
+            const d = tempVideo.duration;
+            resolve(d && isFinite(d) ? d : 10);
+          };
+          tempVideo.onerror = () => resolve(10);
+          setTimeout(() => resolve(10), 3000);
+        });
+
+        setDuration(dur);
+        setTrim({ start: 0, end: dur });
+        setCurrentTime(0);
+        setIsPlaying(false);
+
+        const stored: StoredRecording = {
+          id: `uploaded_${Date.now()}`,
+          blob: file,
+          durationSeconds: Math.round(dur),
+          mode: 'uploaded',
+          timestamp: Date.now(),
+          title: cleanTitle,
+        };
+
+        setRecording(stored);
+
+        // Save to IndexedDB so page reload preserves the imported video
+        saveLatestRecording(file, {
+          durationSeconds: Math.round(dur),
+          mode: 'uploaded',
+          timestamp: Date.now(),
+          title: cleanTitle,
+        }).catch((err: any) => console.warn('Could not save uploaded video to IndexedDB:', err));
+      } catch (err) {
+        console.error('Failed to load video file:', err);
+        alert('Failed to load the selected video file.');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [videoUrl]
+  );
+
   const handleManualVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const url = URL.createObjectURL(file);
-      setVideoUrl(url);
-      setRecording({
-        id: 'uploaded',
-        blob: file,
-        durationSeconds: 10,
-        mode: 'uploaded',
-        timestamp: Date.now(),
-        title: file.name.replace(/\.[^/.]+$/, ''),
-      });
-      setTitle(file.name.replace(/\.[^/.]+$/, ''));
+      loadVideoFile(file);
+      e.target.value = '';
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDraggingOver) setIsDraggingOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      loadVideoFile(files[0]);
     }
   };
 
@@ -427,44 +516,66 @@ export const VideoEditor: React.FC = () => {
   // Empty state if no video found
   if (!videoUrl) {
     return (
-      <div className="h-screen w-screen bg-[#0f1117] flex flex-col items-center justify-center p-6 text-slate-200">
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className="relative h-screen w-screen bg-[#0f1117] flex flex-col items-center justify-center p-6 text-slate-200"
+      >
+        {isDraggingOver && (
+          <div className="absolute inset-0 z-50 bg-[#0c1020]/90 backdrop-blur-md border-3 border-dashed border-indigo-500/80 m-4 rounded-3xl flex flex-col items-center justify-center text-white pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+            <div className="w-20 h-20 rounded-3xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center mb-4 shadow-xl shadow-indigo-500/20 border border-indigo-500/30">
+              <Upload className="w-10 h-10 animate-bounce" />
+            </div>
+            <p className="text-xl font-bold tracking-tight text-white">Drop video file here to edit</p>
+            <p className="text-xs text-indigo-300 mt-1.5 font-medium">
+              Supports MP4, WebM, MOV, MKV, AVI from your device
+            </p>
+          </div>
+        )}
+
         <div className="max-w-md w-full p-8 rounded-2xl bg-[#161922] border border-[#23293c] text-center space-y-5 shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-400 mx-auto flex items-center justify-center">
-            <Video className="w-7 h-7" />
+          <div className="w-14 h-14 rounded-2xl bg-indigo-500/15 text-indigo-400 mx-auto flex items-center justify-center">
+            <Upload className="w-7 h-7" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">No Active Recording Found</h2>
+            <h2 className="text-base font-bold text-white">Edit Video from Device</h2>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              Start a new screen or camera recording using the extension, upload an existing video file, or test with sample media.
+              Upload any existing video from your computer or test with sample media to add custom backgrounds, captions, stickers, and export.
             </p>
           </div>
           <div className="flex flex-col gap-2.5 pt-2">
             <button
               type="button"
-              onClick={handleLoadDemo}
-              disabled={isGeneratingDemo}
-              className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs transition cursor-pointer shadow-lg shadow-emerald-500/20 disabled:opacity-50"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold text-xs transition cursor-pointer shadow-lg shadow-indigo-600/25"
             >
-              {isGeneratingDemo ? (
-                <Loader2 className="w-4 h-4 text-white animate-spin" />
-              ) : (
-                <Sparkles className="w-4 h-4" />
-              )}
-              <span>{isGeneratingDemo ? 'Generating Demo Video...' : 'Load Sample Demo Video'}</span>
+              <Upload className="w-4 h-4" />
+              <span>Select Video from Computer</span>
             </button>
 
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#222736] hover:bg-[#2c3345] border border-[#32394d] text-slate-200 font-semibold text-xs transition cursor-pointer"
+              onClick={handleLoadDemo}
+              disabled={isGeneratingDemo}
+              className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#222736] hover:bg-[#2c3345] border border-[#32394d] text-slate-300 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
             >
-              <Upload className="w-4 h-4" />
-              <span>Upload Video to Edit</span>
+              {isGeneratingDemo ? (
+                <Loader2 className="w-4 h-4 text-white animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4 text-amber-400" />
+              )}
+              <span>{isGeneratingDemo ? 'Generating Demo Video...' : 'Load Sample Demo Video'}</span>
             </button>
+
+            <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+              <span>💡 Tip: You can also drag & drop video files directly here</span>
+            </div>
+
             <input
               ref={fileInputRef}
               type="file"
-              accept="video/*"
+              accept="video/*,.mp4,.webm,.mov,.mkv,.avi,.m4v"
               onChange={handleManualVideoUpload}
               className="hidden"
             />
@@ -483,7 +594,25 @@ export const VideoEditor: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen bg-[#0f1117] flex flex-col overflow-hidden text-slate-100 font-sans">
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="relative h-screen w-screen bg-[#0f1117] flex flex-col overflow-hidden text-slate-100 font-sans"
+    >
+      {/* Drag & Drop Visual Overlay */}
+      {isDraggingOver && (
+        <div className="absolute inset-0 z-50 bg-[#0c1020]/90 backdrop-blur-md border-3 border-dashed border-indigo-500/80 m-4 rounded-3xl flex flex-col items-center justify-center text-white pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-20 h-20 rounded-3xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center mb-4 shadow-xl shadow-indigo-500/20 border border-indigo-500/30">
+            <Upload className="w-10 h-10 animate-bounce" />
+          </div>
+          <p className="text-xl font-bold tracking-tight text-white">Drop video file here to edit</p>
+          <p className="text-xs text-indigo-300 mt-1.5 font-medium">
+            Instantly loads your local MP4, WebM, MOV, or MKV file into RecordKar Studio
+          </p>
+        </div>
+      )}
+
       {/* 1. Top Header */}
       <EditorHeader
         title={title}
@@ -495,6 +624,7 @@ export const VideoEditor: React.FC = () => {
         onExport={handleExportClick}
         onHelp={() => setIsHelpOpen(true)}
         onSnapshot={handleSnapshot}
+        onImportVideo={() => fileInputRef.current?.click()}
         licenseStatus={licenseStatus}
         onOpenLicense={() => setIsLicenseModalOpen(true)}
       />
@@ -750,6 +880,15 @@ export const VideoEditor: React.FC = () => {
         onDeactivate={deactivate}
         onSimulateExpired={simulateExpired}
         onResetTrial={resetTrial}
+      />
+
+      {/* Hidden file input for importing videos from device storage */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/*,.mp4,.webm,.mov,.mkv,.avi,.m4v"
+        onChange={handleManualVideoUpload}
+        className="hidden"
       />
     </div>
   );

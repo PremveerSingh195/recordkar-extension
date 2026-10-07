@@ -334,12 +334,46 @@ export async function deactivateLicense(): Promise<{ success: boolean; message: 
 
 /**
  * Helper to open the Dodo Payments purchase link in a new tab.
+ * Automatically focuses the browser window/tab and closes the standalone
+ * extension popup window so the payment checkout page is completely unobstructed.
  */
-export function openBuyLicensePage(): void {
+export async function openBuyLicensePage(): Promise<void> {
+  try {
+    // Flag to automatically open the activation modal the next time user opens the extension
+    await setStorageItem('recordkar_open_license_on_launch', true);
+  } catch {
+    // Ignore storage errors
+  }
+
   if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
-    chrome.tabs.create({ url: BUY_LICENSE_URL });
+    try {
+      const tab = await chrome.tabs.create({ url: BUY_LICENSE_URL, active: true });
+      if (tab.windowId) {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('Failed to open checkout tab via chrome.tabs:', err);
+      window.open(BUY_LICENSE_URL, '_blank', 'noopener,noreferrer');
+    }
   } else if (typeof window !== 'undefined') {
     window.open(BUY_LICENSE_URL, '_blank', 'noopener,noreferrer');
+  }
+
+  // Close the popup window so it does not block the checkout page
+  try {
+    if (typeof chrome !== 'undefined' && chrome.windows) {
+      const currentWin = await chrome.windows.getCurrent();
+      if (currentWin?.id) {
+        await chrome.windows.remove(currentWin.id);
+        return;
+      }
+    }
+  } catch {
+    // Fallback to window.close()
+  }
+
+  if (typeof window !== 'undefined') {
+    window.close();
   }
 }
 
