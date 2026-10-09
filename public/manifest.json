@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "RecordKar - Screen & Camera Recorder",
-  "version": "1.0.4",
-  "description": "RecordKar - Production-ready, simple, and private screen and camera recorder.",
+  "name": "RecordKar – Screen Recorder & Video Editor",
+  "version": "1.2.0",
+  "description": "RecordKar is a simple, privacy-focused screen and camera recorder with built-in video editing. Lightweight and easy to use.",
   "permissions": [
     "storage",
     "downloads",

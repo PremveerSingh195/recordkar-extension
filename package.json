@@ -1,6 +1,6 @@
 {
   "name": "recordkar",
-  "version": "1.0.4",
+  "version": "1.2.0",
   "private": true,
   "description": "RecordKar - Screen and Camera Recorder",
   "type": "module",
